@@ -46,28 +46,39 @@ Tactile closes that gap with a real driver, not a simulator:
 | Touch DDK glue: one `mtouch_driver_process_packet()` per frame; slot count and surface size read from the device | `src/mtouch_virtio.c` |
 | Interrupt as a pulse (`InterruptAttachEvent` + `MsgReceivePulse`), timer poll as a fallback | `recv_thread()` in `src/mtouch_virtio.c` |
 | Real-time receive thread (`SCHED_FIFO`, priority 21, configurable), with a safe fallback if the priority is refused | `mtouch_driver_init()` |
-| Latency histogram from interrupt to `process_packet` return, using `ClockCycles()` | `drain()`, `src/stats.c` |
-| Live statistics at `/dev/tactile/stats` (resource manager) | `stats_serve()` in `src/stats.c` |
+| Pressure, contact size and orientation, advertised to `mtouch` only when the device has those axes; frame sequence ids | `read_surface()`, `get_touch_*()` |
+| Event-rate limit (`rate_us=N`, or `mtouch`'s `min_event_interval` through `set_event_rate`): moves are merged, touch and release never wait | `too_soon()`, `drain()` |
+| Latency histogram with p50/p99, from interrupt to `process_packet` return, using `ClockCycles()` | `deliver()`, `src/stats.c` |
+| Live statistics at `/dev/tactile/stats` (resource manager); `echo reset` clears them | `stats_serve()` in `src/stats.c` |
+| In-place recovery when the device asks for a reset, lifting stuck touches first | `recover()`, `vpci_reinit()` |
+| Logging through slogger2 (`slog2info -b tactile`), with a stderr fallback | `src/log.c` |
+| Optional kernel trace event per packet for `tracelogger` and the System Profiler (`trace=1`) | `deliver()` |
 | Fault injection (`fault=N`) and a supervisor that restarts `mtouch` and measures recovery | `tools/tactile-guard.c` |
 | Least-privilege security policy type `mtouch_tactile_t` | `target/secpol-tactile.txt` |
 | Panel orientation options (`swap_xy`, `invert_x`, `invert_y`) | `get_coords()` |
 | Device probe tool, an mtouch event verifier, and a finger-painting Screen app | `tools/`, `apps/fingerpaint.c` |
-| Scripted gestures over QMP: tap, swipe, pinch, rotate, ten fingers, circle | `host/gesture.py` |
+| Scripted gestures over QMP: tap, swipe, pinch, rotate, ten fingers, circle; JSON gesture scripts with `--play`, `--save`, `--repeat` | `host/gesture.py`, `host/gestures/` |
+| One-archive packaging (`make dist`) | `Makefile` |
+
+Every option, the stats format, logging, tracing and the tools are described
+in [docs/reference.md](docs/reference.md). Changes are in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Judging criteria at a glance
 
 | Criterion | What to look at |
 |---|---|
-| **Technological implementation** | A complete driver on QNX 8.0 APIs: libpci, `mmap_device_memory()`, DMA memory from `mmap(MAP_PHYS\|MAP_ANON)` and `mem_offset64()`, `InterruptAttachEvent()` with pulses, `ClockCycles()`, a resource manager, the Touch DDK, Screen. Every non-QNX piece is unit-tested on the host, and the parser runs against QEMU's real device in CI. See [Evidence of QNX use](#evidence-of-qnx-use) and [Testing](#testing). |
-| **Design** | Drop-in: install, write one `mtouch` config line (`driver = virtio`), and every Screen app gets multitouch. Ships with a probe tool, a stats file, a supervisor, a security policy, a QEMU launcher, a gesture player and a demo app. |
+| **Technological implementation** | A complete driver on QNX 8.0 APIs: libpci, `mmap_device_memory()`, DMA memory from `mmap(MAP_PHYS\|MAP_ANON)` and `mem_offset64()`, `InterruptAttachEvent()` with pulses, `ClockCycles()`, a resource manager with read and write handlers, slogger2, kernel trace events, the Touch DDK with its optional callbacks, Screen. Every non-QNX piece is unit-tested on the host, and the parser runs against QEMU's real device in CI. See [Evidence of QNX use](#evidence-of-qnx-use) and [Testing](#testing). |
+| **Design** | Drop-in: install, write one `mtouch` config line (`driver = virtio`), and every Screen app gets multitouch. Ships with a probe tool, a stats file, system logging, a supervisor, a security policy, a QEMU launcher, a gesture player with scripts, a demo app, a reference guide and a codelab. |
 | **Potential impact** | Touch HMIs are QNX's core market (automotive, medical, industrial). Tactile lets those teams build and test multitouch HMIs in QEMU and in CI, before boards exist. QNX's process isolation and fixed-priority scheduling are what make the driver restartable and its latency bounded under load. |
-| **Innovation** | We found no public virtio-input touch driver for QNX 8.0. Tactile treats the driver as an untrusted process: measured latency, a live stats endpoint, injected faults with timed recovery, and a policy that grants only what it uses, following the driver-isolation research below. |
+| **Innovation** | We found no public virtio-input touch driver for QNX 8.0. Tactile treats the driver as an untrusted process: measured latency, a live stats endpoint, injected faults with timed recovery, self-repair after a device reset, and a policy that grants only what it uses, following the driver-isolation research below. |
 
 ## Evidence of QNX use
 
 | QNX 8.0 API or service | Used in |
 |---|---|
 | Touch DDK: `mtouch_driver_attach()`, `mtouch_driver_process_packet()`, `mtouch_driver_detach()`, callback table | `src/mtouch_virtio.c` |
+| Touch DDK optional callbacks and capabilities: `get_touch_pressure/width/height/orientation`, `get_seq_id`, `set_event_rate` (`MTOUCH_CAPABILITIES_PRESSURE`, `_WIDTH`, `_HEIGHT`, `_ORIENTATION`, `_SEQ_ID`, `_RATE_SET`) | `src/mtouch_virtio.c` |
 | `mtouch` service and its config file (`begin mtouch`, `driver = virtio`) | `target/mtouch-tactile.conf` |
 | Touch scaling config (`WxH:mode=scale`) | `target/scaling-tactile.conf` |
 | libpci: `pci_device_find()`, `pci_device_attach()`, `pci_device_read_ba()`, `pci_device_read_irq()`, `pci_device_cfg_rd8/32()`, `pci_device_write_cmd()` | `src/virtio_pci.c` |
@@ -75,7 +86,9 @@ Tactile closes that gap with a real driver, not a simulator:
 | `ThreadCtl(_NTO_TCTL_IO)`, `InterruptAttachEvent(_NTO_INTR_FLAGS_TRK_MSK)`, `InterruptUnmask()` | `recv_thread()` |
 | Pulses: `ChannelCreate()`, `SIGEV_PULSE_INIT`, `MsgRegisterEvent()`, `MsgReceivePulse()`, `timer_create()` | `recv_thread()` |
 | `ClockCycles()` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec` | `src/mtouch_virtio.c` |
-| Resource manager: `dispatch_create()`, `resmgr_attach()`, `iofunc_*` | `stats_serve()` in `src/stats.c` |
+| Resource manager: `dispatch_create()`, `resmgr_attach()`, `iofunc_*`, read and write handlers (`resmgr_msgget()`) | `src/stats.c` |
+| slogger2: `slog2_register()`, `slog2f()`, severities | `src/log.c` |
+| Kernel tracing: `trace_logi()` user events (`_NTO_TRACE_USERFIRST`) | `deliver()` in `src/mtouch_virtio.c` |
 | Screen: `SCREEN_EVENT_MTOUCH_TOUCH/MOVE/RELEASE`, `SCREEN_PROPERTY_TOUCH_ID` | `apps/fingerpaint.c` |
 | `/dev/mtouch/touch_display0` and `mtouch_event_t` (`mtouch -r`) | `tools/tactile-verify.c` |
 | Security policy (`secpolcompile`, `on -T`); abilities `io`, `interrupt`, `mem_phys`, `pathspace`, `public_channel`, `priority` | `target/secpol-tactile.txt` |
@@ -90,7 +103,7 @@ apps/     fingerpaint, a Screen app with one trail per finger
 target/   files for the QNX guest: mtouch and scaling config, policy, start/load/install scripts
 host/     run-qemu.sh (boot QNX with a touch device), gesture.py (QMP gesture player)
 tests/    host unit tests, QNX header stand-ins, the QEMU end-to-end test
-docs/     codelab, demo script, architecture diagram, evidence logs
+docs/     codelab, reference, demo script, architecture diagram, evidence logs
 ```
 
 ## Build
@@ -160,8 +173,12 @@ Set in the `options =` line of `/data/tactile/etc/mtouch-tactile.conf`, comma se
 | `poll=MS` | off | poll every MS ms instead of waiting for the interrupt |
 | `stats=PATH` | `/dev/tactile/stats` | stats file path, or `none` |
 | `swap_xy=1`, `invert_x=1`, `invert_y=1` | off | rotated or mirrored panel |
+| `rate_us=N` | off | at most one move frame every N microseconds |
+| `trace=1` | off | one kernel trace event per packet |
 | `fault=N` | off | crash after N frames (recovery demo) |
-| `verbose=1` | off | log every frame |
+| `verbose=1` | off | log every frame to slogger2 |
+
+Details: [docs/reference.md](docs/reference.md).
 
 ## Testing
 
@@ -175,11 +192,11 @@ make e2e         # QEMU end-to-end (needs qemu-system-x86_64)
 
 | Test | What it proves |
 |---|---|
-| `tests/test_vinput.c` | the protocol B parser: slots, lifts, out-of-range slots, frame boundaries |
+| `tests/test_vinput.c` | the protocol B parser: slots, lifts, out-of-range slots, frame boundaries, pressure/size/orientation, release-all after a reset |
 | `tests/test_virtq.c` | the virtqueue against a simulated device, 200 000 events across the 16-bit index wrap |
-| `tests/test_driver.c` | the real `mtouch_virtio.c` against a fake QNX kernel, PCI and Touch DDK: options, attach parameters, packets, interrupt and poll paths, stats, orientation, and that `fault=2` crashes |
+| `tests/test_driver.c` | the real `mtouch_virtio.c` against a fake QNX kernel, PCI and Touch DDK: options, attach parameters, packets, interrupt and poll paths, stats with percentiles and reset, slogger2 and its fallback, optional axes read back through the callbacks, the event-rate limit, recovery from a device reset, trace events, orientation, and that `fault=2` crashes |
 | `tests/test_guard.sh` | `tactile-guard` restarts a crashing child and reports recovery times |
-| `host/gesture.py --unit`, `--self-test` | gesture encoding, and that QEMU accepts every gesture |
+| `host/gesture.py --unit`, `--self-test` | gesture encoding, gesture scripts, and that QEMU accepts every gesture and shipped script |
 | `tests/e2e/run.py` | QEMU's `virtio-multitouch-pci` feeding a Linux guest that runs our `src/vinput.c`: six gestures, every frame counted and its geometry checked |
 
 Latest end-to-end run ([full log](docs/evidence/e2e-linux-guest.txt)):
@@ -225,11 +242,20 @@ Virtualisation in automotive and embedded systems:
 13. [Infrastrutura VirtIO para um hypervisor de partições estáticas](https://consensus.app/papers/details/w:10692bb4-decf-47f9-9881-6c86b75ecdc2/?utm_source=claude_desktop) (Ribeiro, 2023). virtio front-ends for a static partitioning hypervisor.
 14. [TZ-VirtIO: Enabling Standardized Inter-Partition Communication in a TrustZone-Assisted Hypervisor](https://consensus.app/papers/details/w:bd3e9765-02c5-4b2d-b726-04c0f9bc7fcc/?utm_source=claude_desktop) (Oliveira et al., 2018, ISIE).
 
+Touch latency, which is why the driver measures its own share and runs at a
+real-time priority:
+
+15. [Designing for low-latency direct-touch input](https://consensus.app/papers/details/w:d20241c6-6063-4bb4-9a8b-444db931910d/?utm_source=claude_desktop) (Ng et al., 2012, UIST). Typical touch systems took 50 to 200 ms; users preferred lower latency, and improvement stayed noticeable well below 10 ms.
+16. [The effects of latency and motion blur on touch screen user experience](https://consensus.app/papers/details/w:52224dfa-0073-49fc-a23e-9ea75cb1195f/?utm_source=claude_desktop) (Ng et al., 2014, Journal of the Society for Information Display).
+17. [Towards the Temporally Perfect Virtual Button](https://consensus.app/papers/details/w:a7d85a09-5207-4b03-9995-d5f6dc969c47/?utm_source=claude_desktop) (Kaaresoja et al., 2014, ACM Transactions on Applied Perception). Recommends visual feedback within 30 to 85 ms of the touch.
+18. [User-Acceptance of Latency in Touch Interactions](https://consensus.app/papers/details/w:586ebcea-5f35-4724-a456-de4d224089d3/?utm_source=claude_desktop) (Ritter et al., 2015). Dragging tolerates less delay than tapping.
+19. [Measuring the Drag Latency of Touchscreen Displays for Human-in-the-Loop Simulator Experiments](https://consensus.app/papers/details/w:afc2e354-b585-4d2b-aaf7-7855cbf68816/?utm_source=claude_desktop) (Vrouwenvelder et al., 2021, AIAA SciTech). Why latency has to be measured, not assumed.
+
 Specifications: [Virtio 1.2](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html)
 (§4.1 PCI transport, §2.7 split virtqueues, §5.8 input device), the Linux
 [multitouch protocol](https://www.kernel.org/doc/html/latest/input/multi-touch-protocol.html),
 and the [QNX 8.0 documentation](https://www.qnx.com/developers/docs/8.0/) for the
-Touch DDK, `mtouch`, libpci, interrupts and security policies.
+Touch DDK, `mtouch`, libpci, interrupts, slogger2, tracing and security policies.
 
 Paper links found with Consensus. Upgrade to Consensus Pro to include more data like study design and key takeaways for every result.: https://consensus.app/pricing/?utm_source=claude_desktop
 
