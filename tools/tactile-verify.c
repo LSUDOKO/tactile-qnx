@@ -159,9 +159,33 @@ int main(int argc, char **argv)
     printf("tactile-verify: reading %s for %.0f s\n", path, seconds);
     fflush(stdout);
     clock_gettime(CLOCK_MONOTONIC, &start);
+    /*
+     * Read events in batches of up to 64, as mtouch itself does.
+     *
+     * Known limit, seen on QNX 8.0: in this raw file a packet with three or
+     * more fingers shows the second finger's event again in place of the
+     * later ones, although the driver reports every finger and Screen apps
+     * receive them all (fingerpaint -v shows ids 0, 1, 2, ...). So the
+     * counts of touches, moves and releases here are right, but ids and
+     * positions beyond the second finger are not. Use fingerpaint -v to
+     * check fingers; tests/qnx/verify-gestures.sh does.
+     */
+    mtouch_event_t batch_buf[64];
+    ssize_t have = 0, at = 0;
+
     for (;;) {
-        mtouch_event_t ev;
-        ssize_t n = read(fd, &ev, sizeof(ev));
+        mtouch_event_t ev = { 0 };
+        ssize_t n = 0;
+
+        if (at >= have) {
+            have = read(fd, batch_buf, sizeof(batch_buf));
+            have = have > 0 ? have / (ssize_t)sizeof(ev) : 0;
+            at = 0;
+        }
+        if (at < have) {
+            ev = batch_buf[at++];
+            n = sizeof(ev);
+        }
 
         clock_gettime(CLOCK_MONOTONIC, &now);
         double elapsed = now.tv_sec - start.tv_sec + (now.tv_nsec - start.tv_nsec) / 1e9;
