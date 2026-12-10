@@ -216,7 +216,7 @@ class Server:
             want = params.get("protocolVersion")
             return ok({"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
                        "capabilities": {"tools": {}},
-                       "serverInfo": {"name": "tactile", "version": "0.4.0"},
+                       "serverInfo": {"name": "tactile", "version": "0.6.0"},
                        "instructions": "Take a screenshot first. Coordinates are fractions of the "
                                        "screen, 0,0 top left. Take another screenshot after a touch "
                                        "to see its effect."})
