@@ -156,7 +156,7 @@ can see what ran between the interrupt and the app.
 | Tool | Use |
 |---|---|
 | `tactile-probe [-d index \| -m ADDR [-i IRQ]] [-n frames] [-p]` | Finds the device without `mtouch`, prints its name, axes and live events. `-p` polls instead of using the interrupt. Stop `mtouch` first: the device has one owner. |
-| `tactile-guard -w PATH -l LOG -- command...` | Runs a command, restarts it when it dies, and logs how long each recovery took. |
+| `tactile-guard [-d] -w PATH -l LOG -- command...` | Runs a command, restarts it when it dies, and logs how long each recovery took. `-d` is for a command that puts itself in the background, as `mtouch` does: the guard then follows PATH, checking every millisecond. |
 | `tactile-verify [-f path] [-t seconds] [-q]` | Reads `mtouch`'s event stream (`mtouch -r`) and prints one line per finished gesture. |
 | `tactile-verify -o FILE -s WxH` | Also records the session as a gesture script with timing. `-s` is the size of the touch area as `mtouch` reports it. Works with any touch driver, so a session can be recorded on a real panel. Ctrl-C ends the recording. |
 | `fingerpaint` | Screen app: one coloured trail per finger; five fingers clear the canvas. |
@@ -166,7 +166,9 @@ can see what ran between the interrupt and the app.
 ## Tools on the host
 
 ```sh
+host/make-image.sh [image-dir]                # QNX image with Screen, vncserv, mtouch and Tactile at boot
 host/run-qemu.sh [--dry-run] <image-dir>      # boot a QNX image with a touch device
+host/vncshot.py HOST:PORT out.png             # a picture of the QNX display, from its VNC server
 host/gesture.py tap|swipe|pinch|rotate|fingers|circle [options]
 host/gesture.py --play FILE [--repeat N]      # play a gesture script
 host/gesture.py pinch --save FILE             # write a built-in gesture as a script
@@ -183,12 +185,12 @@ library. Register it with an MCP client:
 
 ```json
 {"mcpServers": {"tactile": {"command": "python3",
-  "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock"]}}}
+  "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock", "--vnc", "localhost:5900"]}}}
 ```
 
 | Tool | What it does |
 |---|---|
-| `screenshot` | The guest display as a PNG (QMP `screendump`). |
+| `screenshot` | The guest display as a PNG. With `--vnc HOST:PORT` it comes from the guest's VNC server, which is what a QNX 8.0 guest needs; without, from QEMU's display (QMP `screendump`). |
 | `tap`, `long_press` | One finger at `x`, `y`. |
 | `swipe` | From `x1,y1` to `x2,y2` with 1 to 10 fingers. |
 | `pinch`, `rotate` | Two fingers around a centre. |
@@ -221,6 +223,46 @@ lifted. `interval` is the time between frames in seconds. Examples are in
 A recorded script also has `"times"`: one entry per frame, in milliseconds
 from the start. Playback then keeps the recorded rhythm; a pause longer than
 5 seconds is shortened to 5.
+
+## The QNX image
+
+`host/make-image.sh` wraps `mkqnximage` and writes three files in the image
+folder's `local/snippets/`:
+
+| Snippet | What it adds |
+|---|---|
+| `system_files.custom` | Screen with its software renderer, `vncserv`, `mtouch` and their libraries from the SDP; the Tactile build under `/system/tactile` and `libmtouch-virtio.so` in `/system/lib` |
+| `post_start.custom` | at boot: `screen -c .../graphics.conf` (the virtual display), `vncserv`, then `start-tactile.sh` |
+| `profile.custom` | `/system/tactile/bin` on the login `PATH` |
+
+Screen's configuration is the SDP's own `graphics-virtual-display.conf`: one
+virtual display, 1280 x 768, software rendering. QNX SDP 8.0 has no VirtIO
+display driver in the free licence's package list, which is why the image
+does not use `mkqnximage --graphics=yes`.
+
+`host/run-qemu.sh` environment: `TACTILE_QMP` (QMP socket),
+`TACTILE_SSH_PORT` (default 2222), `TACTILE_VNC_PORT` (default 5900),
+`TACTILE_SLOT` (PCI slot of the touch device), and `TACTILE_GPU` with
+`TACTILE_DISPLAY` to add a QEMU display device for an image that has a
+driver for one.
+
+A build installed with `target/install.sh` under `/data/tactile` takes
+precedence over the one in the image, so a driver change needs no image
+rebuild.
+
+## Known limits
+
+- `mtouch`'s raw event file (`mtouch -r`, `/dev/mtouch/touch_display0`), seen
+  on QNX 8.0: for a packet with three or more fingers it repeats the second
+  finger's event in place of the later ones. Counts of touches, moves and
+  releases are right; ids and positions beyond the second finger are not.
+  Screen apps receive every finger. This affects `tactile-verify` and
+  recordings made with `tactile-verify -o` for gestures of three or more
+  fingers.
+- With a rate limit, `frames` plus `coalesced` can exceed the frames sent: a
+  held move that is delivered later counts in both.
+- The virtio-mmio transport, the optional axes, device-reset recovery and the
+  security policy have not been run on QNX yet.
 
 ## Packaging
 
