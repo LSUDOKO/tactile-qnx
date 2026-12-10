@@ -24,5 +24,7 @@ thirds, a host terminal on the right third.
 - [ ] Screen is running and `fingerpaint` shows.
 - [ ] `gesture.py` reaches the QMP socket (`--qmp /tmp/tactile-qmp.sock`).
 - [ ] Save the terminal output of each step to `docs/evidence/` as well.
+- [ ] Adjust the voice-over to the numbers you actually measured (recovery
+      time, latency histogram under load); do not say more than the logs show.
 - [ ] No music, or only music you have the rights to.
 - [ ] Under 3:00 after editing; upload as public or unlisted on YouTube.
