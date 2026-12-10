@@ -1,6 +1,9 @@
 /*
  * virtio_pci: the virtio 1.0 "modern" PCI transport on QNX 8.0
  * (virtio spec 1.2, section 4.1), built on libpci from the QNX PCI server.
+ *
+ * A device opened with vmmio_open() instead uses the virtio-mmio transport
+ * (virtio_mmio.c); the vpci_* calls below then work on it the same way.
  */
 #ifndef TACTILE_VIRTIO_PCI_H
 #define TACTILE_VIRTIO_PCI_H
@@ -23,6 +26,7 @@ struct vpci {
     volatile uint8_t *notify;
     volatile uint8_t *isr;
     volatile uint8_t *device;   /* device-specific config */
+    volatile uint8_t *mmio;     /* non-NULL: a virtio-mmio device, not PCI */
     uint32_t      notify_mult;
     uint16_t      notify_off[2];
     int           irq;          /* -1 if the PCI server gave none */
@@ -34,6 +38,14 @@ struct vpci {
 
 /* Find the index-th virtio device with this PCI device id, attach and map it. */
 int  vpci_open(struct vpci *d, unsigned index, uint16_t did);
+
+/*
+ * Open the virtio-mmio device at a physical address (the "loc" of a QNX
+ * Hypervisor vdev). irq is its interrupt, or -1 to poll. Fails unless the
+ * registers hold a version 2 device with this virtio device id.
+ */
+#define VIRTIO_ID_INPUT 18
+int  vmmio_open(struct vpci *d, uint64_t addr, int irq, uint32_t device_id);
 
 /* Reset, negotiate VIRTIO_F_VERSION_1. Returns 0 on success. */
 int  vpci_init_device(struct vpci *d);
@@ -57,5 +69,15 @@ uint8_t vpci_status(struct vpci *d);
 int  vpci_reinit(struct vpci *d, struct virtq *q, uint16_t max, uint32_t buflen);
 uint8_t vpci_read_isr(struct vpci *d);   /* reading acknowledges the INTx */
 void vpci_close(struct vpci *d);
+
+/* The virtio-mmio versions of the calls above; vpci_* forwards to them. */
+int  vmmio_init_device(struct vpci *d);
+int  vmmio_setup_queue(struct vpci *d, uint16_t qidx, struct virtq *q, uint16_t max, uint32_t buflen);
+void vmmio_driver_ok(struct vpci *d);
+void vmmio_notify(struct vpci *d, uint16_t qidx);
+uint8_t vmmio_read_isr(struct vpci *d);
+uint8_t vmmio_status(struct vpci *d);
+void vmmio_free_queue(struct vpci *d);
+void vmmio_close(struct vpci *d);
 
 #endif

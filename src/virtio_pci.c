@@ -1,5 +1,6 @@
 #include "virtio_pci.h"
 #include "log.h"
+#include "vinput.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -139,6 +140,9 @@ int vpci_init_device(struct vpci *d)
     volatile uint8_t *c = d->common;
     uint32_t hi;
 
+    if (d->mmio)
+        return vmmio_init_device(d);
+
     R8(c, CC_STATUS) = 0;                       /* reset */
     for (int i = 0; R8(c, CC_STATUS) != 0 && i < 1000; i++)
         ;
@@ -168,6 +172,9 @@ int vpci_setup_queue(struct vpci *d, uint16_t qidx, struct virtq *q, uint16_t ma
     volatile uint8_t *c = d->common;
     uint16_t n;
     off64_t phys;
+
+    if (d->mmio)
+        return vmmio_setup_queue(d, qidx, q, max, buflen);
 
     R16(c, CC_Q_SELECT) = qidx;
     n = R16(c, CC_Q_SIZE);
@@ -203,16 +210,26 @@ int vpci_setup_queue(struct vpci *d, uint16_t qidx, struct virtq *q, uint16_t ma
 
 void vpci_driver_ok(struct vpci *d)
 {
+    if (d->mmio) {
+        vmmio_driver_ok(d);
+        return;
+    }
     R8(d->common, CC_STATUS) = ST_ACK | ST_DRIVER | ST_FEAT_OK | ST_DRIVER_OK;
 }
 
 void vpci_notify(struct vpci *d, uint16_t qidx)
 {
+    if (d->mmio) {
+        vmmio_notify(d, qidx);
+        return;
+    }
     R16(d->notify, (unsigned)d->notify_off[qidx < 2 ? qidx : 0] * d->notify_mult) = qidx;
 }
 
 uint8_t vpci_status(struct vpci *d)
 {
+    if (d->mmio)
+        return vmmio_status(d);
     return R8(d->common, CC_STATUS);
 }
 
@@ -220,7 +237,9 @@ int vpci_reinit(struct vpci *d, struct virtq *q, uint16_t max, uint32_t buflen)
 {
     if (vpci_init_device(d) != 0)               /* starts with a reset: the device lets go of the ring */
         return -1;
-    if (d->qmem) {
+    if (d->mmio) {
+        vmmio_free_queue(d);
+    } else if (d->qmem) {
         munmap(d->qmem, d->qmem_len);
         d->qmem = NULL;
     }
@@ -232,24 +251,22 @@ int vpci_reinit(struct vpci *d, struct virtq *q, uint16_t max, uint32_t buflen)
 
 uint8_t vpci_read_isr(struct vpci *d)
 {
+    if (d->mmio)
+        return vmmio_read_isr(d);
     return R8(d->isr, 0);
 }
 
 uint8_t vpci_input_cfg(struct vpci *d, uint8_t select, uint8_t subsel, void *out, uint8_t outlen)
 {
-    volatile uint8_t *dev = d->device;
-    uint8_t size;
-
-    R8(dev, 0) = select;
-    R8(dev, 1) = subsel;
-    size = R8(dev, 2);
-    for (uint8_t i = 0; i < outlen && i < size; i++)
-        ((uint8_t *)out)[i] = R8(dev, 8 + i);
-    return size;
+    return vi_cfg_read(d->device, select, subsel, out, outlen);
 }
 
 void vpci_close(struct vpci *d)
 {
+    if (d->mmio) {
+        vmmio_close(d);
+        return;
+    }
     if (d->common)
         R8(d->common, CC_STATUS) = 0;           /* reset: the device stops DMA */
     for (int i = 0; i < 4; i++)
