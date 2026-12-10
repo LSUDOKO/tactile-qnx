@@ -1,0 +1,283 @@
+/*
+ * Host test for the Touch DDK glue in src/mtouch_virtio.c.
+ *
+ * The real driver source is compiled here against tests/qnx-shim. Below it a
+ * fake virtio device writes events into the real virtqueue; above it a fake
+ * mtouch reads each packet back through the driver's own callbacks, the way
+ * the mtouch service does. The QNX kernel calls (channels, pulses, interrupt
+ * attach/unmask) are small fakes, so the real receive thread runs end to end:
+ * interrupt pulse -> drain -> parse -> mtouch_driver_process_packet().
+ *
+ * Build and run: make test
+ */
+#include "../src/mtouch_virtio.c"
+
+#include <assert.h>
+#include <sys/dispatch.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* ---- fake QNX kernel: one pulse queue ---- */
+
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  cv = PTHREAD_COND_INITIALIZER;
+static int pulses[64], npulses;
+static int unmasks, notifies, isr_reads, attach_irq = -2;
+
+static void push_pulse(int code)
+{
+    pthread_mutex_lock(&mu);
+    pulses[npulses++] = code;
+    pthread_cond_broadcast(&cv);
+    pthread_mutex_unlock(&mu);
+}
+
+int MsgReceivePulse(int chid, void *p, size_t n, void *info)
+{
+    struct _pulse *pulse = p;
+    pthread_mutex_lock(&mu);
+    while (!npulses)
+        pthread_cond_wait(&cv, &mu);
+    pulse->code = (int8_t)pulses[0];
+    memmove(pulses, pulses + 1, sizeof(int) * (size_t)--npulses);
+    pthread_mutex_unlock(&mu);
+    return 0;
+}
+int MsgSendPulse(int coid, int prio, int code, int value) { push_pulse(code); return 0; }
+int ThreadCtl(int cmd, void *data) { return 0; }
+int ChannelCreate(unsigned flags) { return 3; }
+int ChannelDestroy(int chid) { return 0; }
+int ConnectAttach(uint32_t nd, pid_t pid, int chid, unsigned index, int flags) { return 4; }
+int ConnectDetach(int coid) { return 0; }
+int MsgRegisterEvent(struct sigevent *ev, int coid) { return 0; }
+int MsgReply(rcvid_t rcvid, long status, const void *msg, size_t bytes) { return 0; }
+int InterruptAttachEvent(int irq, const struct sigevent *ev, unsigned flags) { attach_irq = irq; return 7; }
+int InterruptDetach(int id) { return 0; }
+int InterruptUnmask(int irq, int id) { __atomic_add_fetch(&unmasks, 1, __ATOMIC_SEQ_CST); return 0; }
+uint64_t ClockCycles(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+static struct qtime_entry qtime = { 1000000000u };   /* ClockCycles above counts ns */
+struct qtime_entry *__shim_qtime(void) { return &qtime; }
+void SIGEV_PULSE_INIT(struct sigevent *e, int coid, int prio, int code, int value)
+{
+    memset(e, 0, sizeof(*e));
+    e->sigev_notify = SIGEV_NONE;   /* a real timer that delivers nothing */
+}
+void SIGEV_MAKE_UPDATEABLE(struct sigevent *e) {}
+
+/* resource manager: never started in this test (stats=none) */
+int iofunc_read_verify(resmgr_context_t *c, io_read_t *m, iofunc_ocb_t *o, int *nb) { return 0; }
+void iofunc_func_init(unsigned a, resmgr_connect_funcs_t *b, unsigned c, resmgr_io_funcs_t *d) {}
+void iofunc_attr_init(iofunc_attr_t *a, mode_t m, iofunc_attr_t *d, void *i) {}
+dispatch_t *dispatch_create(void) { return NULL; }
+int dispatch_destroy(dispatch_t *d) { return 0; }
+dispatch_context_t *dispatch_context_alloc(dispatch_t *d) { return NULL; }
+dispatch_context_t *dispatch_block(dispatch_context_t *c) { return NULL; }
+int dispatch_handler(dispatch_context_t *c) { return 0; }
+int resmgr_attach(dispatch_t *d, resmgr_attr_t *a, const char *p, enum _file_type t, unsigned f,
+                  const resmgr_connect_funcs_t *cf, const resmgr_io_funcs_t *io, void *h) { return -1; }
+
+/* ---- fake virtio device: QEMU's virtio-multitouch config ---- */
+
+int vpci_open(struct vpci *d, unsigned index, uint16_t did)
+{
+    memset(d, 0, sizeof(*d));
+    d->irq = 11;
+    if (index != 0) {
+        errno = ENODEV;
+        return -1;
+    }
+    return 0;
+}
+int vpci_init_device(struct vpci *d) { return 0; }
+void vpci_driver_ok(struct vpci *d) {}
+void vpci_notify(struct vpci *d, uint16_t q) { __atomic_add_fetch(&notifies, 1, __ATOMIC_SEQ_CST); }
+uint8_t vpci_read_isr(struct vpci *d) { isr_reads++; return 1; }
+void vpci_close(struct vpci *d) { free(d->qmem); d->qmem = NULL; }
+
+int vpci_setup_queue(struct vpci *d, uint16_t qidx, struct virtq *q, uint16_t max, uint32_t buflen)
+{
+    d->qmem_len = (virtq_mem_size(max, buflen) + 4095) & ~(size_t)4095;
+    d->qmem = aligned_alloc(4096, d->qmem_len);
+    memset(d->qmem, 0, d->qmem_len);
+    virtq_init(q, d->qmem, (uint64_t)(uintptr_t)d->qmem, max, buflen);
+    return 0;
+}
+
+uint8_t vpci_input_cfg(struct vpci *d, uint8_t select, uint8_t subsel, void *out, uint8_t outlen)
+{
+    struct virtio_input_absinfo a = { 0, 0x7fff, 0, 0, 0 };
+    if (select == VIRTIO_INPUT_CFG_ID_NAME) {
+        snprintf(out, outlen, "QEMU Virtio MultiTouch");
+        return 22;
+    }
+    if (select != VIRTIO_INPUT_CFG_ABS_INFO)
+        return 0;
+    if (subsel == ABS_MT_SLOT)
+        a.max = 10;
+    else if (subsel != ABS_MT_POSITION_X && subsel != ABS_MT_POSITION_Y)
+        return 0;
+    memcpy(out, &a, outlen < sizeof(a) ? outlen : sizeof(a));
+    return sizeof(a);
+}
+
+/* device side: put one event in the next free buffer */
+static void dev_send(struct virtq *q, uint16_t type, uint16_t code, int32_t value)
+{
+    static uint16_t next_avail;
+    struct virtio_input_event ev = { type, code, (uint32_t)value };
+    uint16_t id = q->avail->ring[next_avail++ % q->size];
+
+    memcpy((void *)(uintptr_t)q->desc[id].addr, &ev, sizeof(ev));
+    q->used->ring[q->used->idx % q->size].id = id;
+    q->used->ring[q->used->idx % q->size].len = sizeof(ev);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    q->used->idx++;
+}
+
+/* ---- fake mtouch: read every packet back through the driver's callbacks ---- */
+
+static mtouch_driver_params_t got_params;
+static mtouch_driver_funcs_t got_funcs;
+struct digit { uint32_t id; int32_t x, y; };
+struct packet { uint32_t down; struct digit d[VI_MAX_SLOTS]; };
+static struct packet packets[32];
+static int npackets, detached;
+
+struct mtouch_device *mtouch_driver_attach(mtouch_driver_params_t *p, mtouch_driver_funcs_t *f)
+{
+    got_params = *p;
+    got_funcs = *f;
+    return (struct mtouch_device *)&got_params;
+}
+void mtouch_driver_detach(struct mtouch_device *dev) { detached++; }
+
+void mtouch_driver_process_packet(struct mtouch_device *dev, void *pkt, void *arg, unsigned flags)
+{
+    struct packet p = { 0 };
+    uint32_t n = 0;
+
+    got_funcs.get_down_count(pkt, &n, arg);
+    for (uint8_t i = 0; i < got_params.max_touchpoints; i++) {
+        int valid = 0;
+        assert(got_funcs.is_contact_down(pkt, i, &valid, arg) == 0);
+        if (!valid)
+            continue;
+        struct digit *d = &p.d[p.down++];
+        assert(got_funcs.get_contact_id(pkt, i, &d->id, arg) == 0);
+        assert(got_funcs.get_coords(pkt, i, &d->x, &d->y, arg) == 0);
+        assert(d->id < got_params.max_touchpoints);
+    }
+    assert(p.down == n);    /* get_down_count agrees with the digits */
+    assert(got_funcs.is_contact_down(pkt, got_params.max_touchpoints, &(int){0}, arg) == -1);
+    pthread_mutex_lock(&mu);
+    packets[npackets++] = p;
+    pthread_cond_broadcast(&cv);
+    pthread_mutex_unlock(&mu);
+}
+
+static void wait_packets(int n)
+{
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_sec += 5;
+    pthread_mutex_lock(&mu);
+    while (npackets < n)
+        assert(pthread_cond_timedwait(&cv, &mu, &until) == 0);
+    pthread_mutex_unlock(&mu);
+}
+
+static void touch(struct virtq *q, int slot, int id, int x, int y)
+{
+    dev_send(q, EV_ABS, ABS_MT_SLOT, slot);
+    dev_send(q, EV_ABS, ABS_MT_TRACKING_ID, id);
+    dev_send(q, EV_ABS, ABS_MT_POSITION_X, x);
+    dev_send(q, EV_ABS, ABS_MT_POSITION_Y, y);
+}
+
+static void syn(struct virtq *q) { dev_send(q, EV_SYN, SYN_REPORT, 0); }
+
+int main(void)
+{
+    struct tdev *td;
+
+    /* no device at index 1: init fails cleanly */
+    assert(mtouch_driver_init("index=1,stats=none") == NULL);
+
+    td = mtouch_driver_init("stats=none,prio=30");
+    assert(td);
+    assert(got_params.max_touchpoints == 11);               /* ABS_MT_SLOT max 10 -> 11 slots */
+    assert(got_params.width == 32768 && got_params.height == 32768);
+    assert(got_params.capabilities == (MTOUCH_CAPABILITIES_CONTACT_ID |
+                                       MTOUCH_CAPABILITIES_COORDS |
+                                       MTOUCH_CAPABILITIES_CONTACT_COUNT));
+    assert(td->prio == 30 && !strcmp(td->st.name, "QEMU Virtio MultiTouch"));
+    while (attach_irq == -2)
+        usleep(1000);
+    assert(attach_irq == 11);
+
+    /* frame 1: one finger down */
+    touch(&td->q, 0, 100, 1000, 2000);
+    syn(&td->q);
+    push_pulse(PULSE_IRQ);
+    wait_packets(1);
+    assert(packets[0].down == 1 && packets[0].d[0].id == 0);
+    assert(packets[0].d[0].x == 1000 && packets[0].d[0].y == 2000);
+
+    /* frames 2 and 3 in one interrupt: second finger, then first one moves */
+    touch(&td->q, 3, 101, 30000, 30000);
+    syn(&td->q);
+    dev_send(&td->q, EV_ABS, ABS_MT_SLOT, 0);
+    dev_send(&td->q, EV_ABS, ABS_MT_POSITION_X, 1500);
+    syn(&td->q);
+    dev_send(&td->q, EV_SYN, SYN_REPORT, 0);   /* empty frame: not passed on */
+    push_pulse(PULSE_IRQ);
+    wait_packets(3);
+    assert(packets[1].down == 2 && packets[1].d[1].id == 3);
+    assert(packets[2].down == 2 && packets[2].d[0].x == 1500);
+
+    /* all fingers up, delivered by the safety poll instead of an interrupt */
+    dev_send(&td->q, EV_ABS, ABS_MT_SLOT, 0);
+    dev_send(&td->q, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    dev_send(&td->q, EV_ABS, ABS_MT_SLOT, 3);
+    dev_send(&td->q, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    syn(&td->q);
+    push_pulse(PULSE_TICK);
+    wait_packets(4);
+    assert(packets[3].down == 0);
+
+    assert(td->st.frames == 4 && td->st.irqs == 2 && td->st.polls == 1);
+    assert(td->st.max_down == 2 && td->st.events == 19);
+    assert(unmasks == 2 && isr_reads == 2 && notifies >= 3);
+    {
+        char buf[2048];
+        int n = stats_render(&td->st, buf, sizeof(buf));
+        assert(n > 0 && strstr(buf, "frames      4") && strstr(buf, "max_down    2"));
+    }
+    mtouch_driver_fini(td);
+    assert(detached == 1);
+
+    /* fault=2: the driver must crash itself after the second frame */
+    pid_t pid = fork();
+    if (pid == 0) {
+        signal(SIGSEGV, SIG_DFL);   /* let the crash be a crash, not a sanitizer report */
+        struct tdev *t = mtouch_driver_init("stats=none,fault=2");
+        for (int i = 0; i < 3; i++) {
+            touch(&t->q, 0, i, i, i);
+            syn(&t->q);
+        }
+        push_pulse(PULSE_IRQ);
+        sleep(5);
+        _exit(0);           /* not reached when fault injection works */
+    }
+    int status;
+    waitpid(pid, &status, 0);
+    assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV);
+
+    printf("test_driver: all checks passed (4 packets, 2 irqs, 1 poll, fault=2 crashed as asked)\n");
+    return 0;
+}
