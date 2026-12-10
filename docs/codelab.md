@@ -252,6 +252,18 @@ load.sh stop
 On a priority-scheduled kernel the histogram should barely move: the busy
 loops run at priority 10, and a touch at priority 21 preempts them.
 
+Two more things worth trying here:
+
+```sh
+slog2info -b tactile                    # the driver's log lines
+echo reset > /dev/tactile/stats         # clear the counters before a measurement
+```
+
+To limit how often moves are delivered, add `rate_us=8000` to the options
+line (one move every 8 ms). Touch and release are still delivered at once,
+and `coalesced` in the stats file counts the moves that were merged.
+[reference.md](reference.md) lists every option.
+
 ## 8. Crash it
 
 ```sh
