@@ -66,6 +66,7 @@ struct tdev {
     struct mtouch_device *mt;
     int32_t  xmin, ymin;
     uint32_t caps;                  /* MTOUCH_CAPABILITIES_* the device supports */
+    uint32_t event_seq;             /* last sequence id given to mtouch */
     int32_t  pmin, major_min, minor_min, orient_min;
     int      chid, coid, iid;
     timer_t  timer;
@@ -184,11 +185,21 @@ static int get_touch_orientation(void *packet, uint8_t idx, uint32_t *orientatio
     return 0;
 }
 
+/*
+ * One id per touch event, rising without gaps, as the header asks ("commonly
+ * a value that is incremented continuously"). Two things were learned on QNX
+ * 8.0 and are not in the docs: libinputevents calls this once per event with
+ * packet == NULL, and an id that repeats for every finger of a frame makes
+ * its event queue hand out the previous finger's data again. So the counter
+ * lives in the device handle (arg) and steps on every call.
+ */
 static void get_seq_id(void *packet, uint32_t *seq_id, void *arg)
 {
-    struct vi_frame *f = packet;
-    (void)arg;
-    *seq_id = f->seq;
+    static uint32_t fallback;
+    struct tdev *td = arg;
+
+    (void)packet;
+    *seq_id = td ? ++td->event_seq : ++fallback;
 }
 
 static int get_down_count(void *packet, uint32_t *count, void *arg)
@@ -474,7 +485,8 @@ void *mtouch_driver_init(const char *options)
     pthread_attr_t pattr;
     struct sched_param sp;
     int err;
-    mtouch_driver_params_t params;
+    /* zeroed: the real structure has more ("internal use") fields than the docs list */
+    mtouch_driver_params_t params = { 0 };
     mtouch_driver_funcs_t funcs = {
         .get_contact_id  = get_contact_id,
         .is_contact_down = is_contact_down,

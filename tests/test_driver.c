@@ -248,7 +248,7 @@ void mtouch_driver_process_packet(struct mtouch_device *dev, void *pkt, void *ar
             assert(got_funcs.get_touch_orientation(pkt, i, &d->orient, arg) == 0);
     }
     assert(p.down == n);    /* get_down_count agrees with the digits */
-    got_funcs.get_seq_id(pkt, &p.seq, arg);
+    got_funcs.get_seq_id(NULL, &p.seq, arg);    /* as libinputevents does on QNX 8.0: no packet */
     assert(got_funcs.is_contact_down(pkt, got_params.max_touchpoints, &(int){0}, arg) == -1);
     pthread_mutex_lock(&mu);
     packets[npackets++] = p;
@@ -319,7 +319,13 @@ int main(void)
     wait_packets(1);
     assert(packets[0].down == 1 && packets[0].d[0].id == 0);
     assert(packets[0].d[0].x == 1000 && packets[0].d[0].y == 2000);
-    assert(packets[0].seq == 1);
+    assert(packets[0].seq == 1);    /* sequence ids: one per call, rising */
+    {
+        uint32_t a = 0, b = 0;
+        got_funcs.get_seq_id(NULL, &a, td);
+        got_funcs.get_seq_id(NULL, &b, td);
+        assert(a == 2 && b == 3);
+    }
 
     /* frames 2 and 3 in one interrupt: second finger, then first one moves */
     touch(&td->q, 3, 101, 30000, 30000);
@@ -417,7 +423,7 @@ int main(void)
     usleep(210000);
     push_pulse(PULSE_TICK);                             /* interval over: newest position */
     wait_packets(2);
-    assert(packets[1].d[0].x == 105 && packets[1].seq == 6);
+    assert(packets[1].d[0].x == 105 && packets[1].seq == 2);    /* second packet delivered */
     dev_send(&td->q, EV_ABS, ABS_MT_POSITION_X, 300);
     syn(&td->q);
     dev_send(&td->q, EV_ABS, ABS_MT_TRACKING_ID, -1);

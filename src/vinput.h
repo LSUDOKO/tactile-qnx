@@ -60,7 +60,7 @@ struct vi_frame {
     struct vi_contact c[VI_MAX_SLOTS];
     uint8_t  nslots;        /* slots the device reports (max_touchpoints) */
     uint8_t  down_count;
-    uint32_t seq;           /* frame number, starts at 1 */
+    uint32_t seq;           /* frame number, starts at 1 (for logs and tools) */
 };
 
 struct vi_parser {
