@@ -25,6 +25,37 @@ void stats_latency(struct tactile_stats *s, uint64_t ns)
         s->lat_max_ns = ns;
 }
 
+uint32_t stats_percentile_us(const struct tactile_stats *s, unsigned pct)
+{
+    uint64_t total = 0, seen = 0, want;
+
+    for (int b = 0; b < LAT_BUCKETS; b++)
+        total += s->lat[b];
+    if (!total)
+        return 0;
+    want = (total * pct + 99) / 100;    /* round up: p99 of 10 samples is the 10th */
+    for (int b = 0; b < LAT_BUCKETS; b++) {
+        seen += s->lat[b];
+        if (seen >= want)
+            return 2u << b;
+    }
+    return 2u << (LAT_BUCKETS - 1);
+}
+
+int stats_command(struct tactile_stats *s, const char *cmd)
+{
+    while (*cmd == ' ')
+        cmd++;
+    if (strncmp(cmd, "reset", 5) != 0 || (cmd[5] != '\0' && cmd[5] != '\n' && cmd[5] != ' '))
+        return -1;
+    /* device identity, start time and the event-rate setting stay */
+    s->irqs = s->polls = s->events = s->frames = s->coalesced = 0;
+    s->max_down = 0;
+    memset(s->lat, 0, sizeof(s->lat));
+    s->lat_max_ns = s->lat_sum_ns = 0;
+    return 0;
+}
+
 int stats_render(const struct tactile_stats *s, char *buf, int len)
 {
     char rate[40] = "unlimited";
@@ -46,7 +77,8 @@ int stats_render(const struct tactile_stats *s, char *buf, int len)
         "event_rate  %s\n"
         "coalesced   %llu\n"
         "start_us    %llu\n"
-        "latency_us  mean %.1f max %.1f  (pulse received -> mtouch_driver_process_packet() done)\n",
+        "latency_us  mean %.1f max %.1f  (pulse received -> mtouch_driver_process_packet() done)\n"
+        "percentile  p50 < %u us, p99 < %u us\n",
         s->name, s->nslots, s->width, s->height,
         s->irq, s->irq < 0 ? " (polling)" : "",
         (unsigned long long)s->irqs, (unsigned long long)s->polls,
@@ -56,7 +88,8 @@ int stats_render(const struct tactile_stats *s, char *buf, int len)
         (unsigned long long)s->coalesced,
         (unsigned long long)(s->start_ns / 1000),
         s->frames ? s->lat_sum_ns / 1000.0 / s->frames : 0.0,
-        s->lat_max_ns / 1000.0);
+        s->lat_max_ns / 1000.0,
+        stats_percentile_us(s, 50), stats_percentile_us(s, 99));
     for (int b = 0; b < LAT_BUCKETS && n < len; b++)
         if (s->lat[b])
             n += snprintf(buf + n, len - n, "  < %6u us  %llu\n",
@@ -89,6 +122,29 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
     return _RESMGR_NOREPLY;
 }
 
+/* echo reset > /dev/tactile/stats */
+static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
+{
+    char cmd[32];
+    int status;
+    size_t nbytes;
+
+    if ((status = iofunc_write_verify(ctp, msg, ocb, NULL)) != EOK)
+        return status;
+    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
+        return ENOSYS;
+    nbytes = _IO_WRITE_GET_NBYTES(msg);
+    if (nbytes >= sizeof(cmd))
+        return EINVAL;
+    if (resmgr_msgget(ctp, cmd, nbytes, sizeof(msg->i)) == -1)
+        return errno;
+    cmd[nbytes] = '\0';
+    if (stats_command(g_stats, cmd) != 0)
+        return EINVAL;
+    _IO_SET_WRITE_NBYTES(ctp, nbytes);
+    return _RESMGR_NPARTS(0);
+}
+
 static void *serve(void *arg)
 {
     dispatch_t *dpp = arg;
@@ -112,7 +168,8 @@ int stats_serve(struct tactile_stats *s, const char *path)
         return -1;
     iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &cfuncs, _RESMGR_IO_NFUNCS, &iofuncs);
     iofuncs.read = io_read;
-    iofunc_attr_init(&attr, S_IFREG | 0444, NULL, NULL);
+    iofuncs.write = io_write;
+    iofunc_attr_init(&attr, S_IFREG | 0644, NULL, NULL);    /* only root may reset */
     if (resmgr_attach(dpp, NULL, path, _FTYPE_ANY, 0, &cfuncs, &iofuncs, &attr) == -1) {
         tactile_log(SLOG2_WARNING, "resmgr_attach(%s): %s", path, strerror(errno));
         dispatch_destroy(dpp);

@@ -94,6 +94,8 @@ int slog2f(slog2_buffer_t b, uint16_t code, uint8_t sev, const char *fmt, ...)
 
 /* resource manager: never started in this test (stats=none) */
 int iofunc_read_verify(resmgr_context_t *c, io_read_t *m, iofunc_ocb_t *o, int *nb) { return 0; }
+int iofunc_write_verify(resmgr_context_t *c, io_write_t *m, iofunc_ocb_t *o, int *nb) { return 0; }
+ssize_t resmgr_msgget(resmgr_context_t *c, void *m, size_t n, size_t off) { return -1; }
 void iofunc_func_init(unsigned a, resmgr_connect_funcs_t *b, unsigned c, resmgr_io_funcs_t *d) {}
 void iofunc_attr_init(iofunc_attr_t *a, mode_t m, iofunc_attr_t *d, void *i) {}
 dispatch_t *dispatch_create(void) { return NULL; }
@@ -312,6 +314,23 @@ int main(void)
         int n = stats_render(&td->st, buf, sizeof(buf));
         assert(n > 0 && strstr(buf, "frames      4") && strstr(buf, "max_down    2"));
         assert(strstr(buf, "event_rate  unlimited\n"));
+
+        /* percentiles come from the histogram: 98 fast frames, 2 slow ones */
+        struct tactile_stats s = { 0 };
+        assert(stats_percentile_us(&s, 99) == 0);
+        for (int i = 0; i < 98; i++)
+            stats_latency(&s, 5000);        /* 5 us: bucket "< 8 us" */
+        stats_latency(&s, 900000);          /* 900 us: bucket "< 1024 us" */
+        stats_latency(&s, 900000);
+        assert(stats_percentile_us(&s, 50) == 8 && stats_percentile_us(&s, 98) == 8);
+        assert(stats_percentile_us(&s, 99) == 1024 && stats_percentile_us(&s, 100) == 1024);
+
+        /* "reset" clears the counters and keeps the device identity */
+        assert(stats_command(&td->st, "resetx") == -1 && stats_command(&td->st, "rm -rf") == -1);
+        assert(td->st.frames == 4);
+        assert(stats_command(&td->st, "reset\n") == 0);
+        assert(td->st.frames == 0 && td->st.irqs == 0 && td->st.lat_max_ns == 0);
+        assert(td->st.nslots == 11 && !strcmp(td->st.name, "QEMU Virtio MultiTouch"));
     }
     mtouch_driver_fini(td);
     assert(detached == 1);
