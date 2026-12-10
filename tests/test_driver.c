@@ -261,6 +261,23 @@ int main(void)
     mtouch_driver_fini(td);
     assert(detached == 1);
 
+    /* orientation options: swap, then invert, applied in get_coords */
+    {
+        struct vi_frame f;
+        int32_t x, y;
+        td = mtouch_driver_init("stats=none,swap_xy=1,invert_x=1");
+        assert(td && got_params.width == 32768);
+        memset(&f, 0, sizeof(f));
+        f.nslots = 1;
+        f.c[0].x = 100;
+        f.c[0].y = 200;
+        assert(get_coords(&f, 0, &x, &y, td) == 0);
+        assert(x == 32767 - 200 && y == 100);
+        td->swap_xy = 0; td->invert_x = 0; td->invert_y = 1;
+        assert(get_coords(&f, 0, &x, &y, td) == 0 && x == 100 && y == 32767 - 200);
+        mtouch_driver_fini(td);
+    }
+
     /* fault=2: the driver must crash itself after the second frame */
     pid_t pid = fork();
     if (pid == 0) {
