@@ -7,6 +7,8 @@ touchscreen, by hand or from CI.
     host/gesture.py --qmp /tmp/tactile-qmp.sock tap 0.5 0.5
     host/gesture.py --qmp /tmp/tactile-qmp.sock pinch --from 0.3 --to 0.1
     host/gesture.py --qmp /tmp/tactile-qmp.sock fingers 10
+    host/gesture.py pinch --save pinch.json     # write a gesture as a script
+    host/gesture.py --play pinch.json --repeat 100   # replay a script (soak test)
     host/gesture.py --unit          # check the event encoding, no QEMU
     host/gesture.py --self-test     # start QEMU, send every gesture, check replies
 
@@ -31,6 +33,7 @@ import tempfile
 import time
 
 ABS_MAX = 0x7FFF
+SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gestures")
 
 
 def to_abs(f):
@@ -145,6 +148,43 @@ GESTURES = {
 }
 
 
+# ---- scripts ----------------------------------------------------------------
+# A script is JSON that a person or a UI test can write by hand:
+#   {"interval": 0.016, "frames": [{"0": [0.2, 0.5]}, {"0": [0.3, 0.5], "1": [0.7, 0.5]}, {}]}
+# Each frame lists the fingers that are down, slot -> [x, y]. A finger that
+# appears is put down, one that stays is moved, one that is gone is lifted.
+
+def from_script(doc):
+    """Script frames -> (action, slot, x, y) frames. Lifts whatever is left at the end."""
+    frames, down = [], {}
+    for n, entry in enumerate(list(doc["frames"]) + [{}]):
+        now = {}
+        for key, pos in entry.items():
+            slot = int(key)
+            if not 0 <= slot < 10 or len(pos) != 2:
+                raise ValueError(f"frame {n}: slot must be 0..9 with [x, y], got {key}: {pos}")
+            now[slot] = (float(pos[0]), float(pos[1]))
+        frame = [("end", s, *down[s]) for s in sorted(down) if s not in now]
+        frame += [("move" if s in down else "begin", s, x, y) for s, (x, y) in sorted(now.items())]
+        if frame:
+            frames.append(frame)
+        down = now
+    return frames
+
+
+def to_script(frames, interval=0.016):
+    """The inverse of from_script, for --save."""
+    out, down = [], {}
+    for frame in frames:
+        for action, slot, x, y in frame:
+            if action == "end":
+                down.pop(slot, None)
+            else:
+                down[slot] = [round(x, 5), round(y, 5)]
+        out.append({str(s): p for s, p in sorted(down.items())})
+    return {"interval": interval, "frames": out}
+
+
 # ---- QMP --------------------------------------------------------------------
 
 class QMP:
@@ -236,6 +276,29 @@ def unit():
     p = pinch(r0=0.3, r1=0.1)
     width = lambda f: abs(f[1][2] - f[0][2])
     assert width(p[0]) > width(p[-2])
+    # scripts: fingers appear, move and disappear; whatever is left is lifted
+    f = from_script({"frames": [{"0": [0.2, 0.5]}, {"0": [0.3, 0.5], "1": [0.7, 0.5]}, {"1": [0.6, 0.5]}]})
+    assert [[a for a, *_ in fr] for fr in f] == [["begin"], ["move", "begin"], ["end", "move"], ["end"]]
+    assert f[2][0] == ("end", 0, 0.3, 0.5)
+    for bad in ({"frames": [{"10": [0, 0]}]}, {"frames": [{"0": [0]}]}):
+        try:
+            from_script(bad)
+            raise AssertionError("bad script accepted")
+        except ValueError:
+            pass
+    # save then play gives the same events as the original gesture
+    for g in (pinch(), swipe(0.1, 0.5, 0.9, 0.5, 3), fingers(10)):
+        back = from_script(to_script(g))
+        assert len(back) == len(g)
+        for fa, fb in zip(g, back):
+            fa, fb = sorted(fa, key=lambda e: e[1]), sorted(fb, key=lambda e: e[1])
+            assert [e[:2] for e in fa] == [e[:2] for e in fb]
+            for ea, eb in zip(fa, fb):          # positions survive to within one device unit
+                if ea[0] != "end":              # (a lift sends no position)
+                    assert abs(to_abs(ea[2]) - to_abs(eb[2])) <= 1 and abs(to_abs(ea[3]) - to_abs(eb[3])) <= 1
+    for name in sorted(os.listdir(SCRIPTS)):        # the shipped examples are valid
+        with open(os.path.join(SCRIPTS, name)) as fh:
+            assert from_script(json.load(fh)), name
     print("gesture.py: unit checks passed")
 
 
@@ -259,6 +322,11 @@ def self_test(qemu):
             n = q.play(frames, interval=0)
             total += n
             print(f"  {name:10s} {n:3d} frames accepted")
+        for name in sorted(os.listdir(SCRIPTS)):
+            with open(os.path.join(SCRIPTS, name)) as fh:
+                n = q.play(from_script(json.load(fh)), interval=0)
+            total += n
+            print(f"  {name:10s} {n:3d} frames accepted")
         print(f"self-test: QEMU accepted all {total} frames")
         return 0
     finally:
@@ -275,6 +343,9 @@ def main():
     ap.add_argument("--unit", action="store_true", help="run encoding checks and exit")
     ap.add_argument("--self-test", action="store_true", help="check every gesture against QEMU")
     ap.add_argument("--qemu", default="qemu-system-x86_64")
+    ap.add_argument("--play", metavar="FILE", help="play a JSON gesture script")
+    ap.add_argument("--save", metavar="FILE", help="write the gesture as a script instead of playing it")
+    ap.add_argument("--repeat", type=int, default=1, help="play it this many times")
     ap.add_argument("gesture", nargs="?", choices=sorted(GESTURES))
     ap.add_argument("x", nargs="?", type=float, default=0.5)
     ap.add_argument("y", nargs="?", type=float, default=0.5)
@@ -293,10 +364,23 @@ def main():
         return 0
     if a.self_test:
         return self_test(a.qemu)
-    if not a.gesture:
-        ap.error("name a gesture, or use --unit / --self-test")
-    n = QMP(a.qmp).play(GESTURES[a.gesture](a), a.interval, a.device)
-    print(f"{a.gesture}: {n} frames sent")
+    if a.play:
+        with open(a.play) as fh:
+            doc = json.load(fh)
+        frames, name = from_script(doc), os.path.basename(a.play)
+        a.interval = doc.get("interval", a.interval)
+    elif a.gesture:
+        frames, name = GESTURES[a.gesture](a), a.gesture
+    else:
+        ap.error("name a gesture, or use --play / --unit / --self-test")
+    if a.save:
+        with open(a.save, "w") as fh:
+            json.dump(to_script(frames, a.interval), fh)
+        print(f"{name}: {len(frames)} frames written to {a.save}")
+        return 0
+    q = QMP(a.qmp)
+    n = sum(q.play(frames, a.interval, a.device) for _ in range(a.repeat))
+    print(f"{name}: {n} frames sent")
     return 0
 
 
