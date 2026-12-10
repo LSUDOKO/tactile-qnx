@@ -52,6 +52,8 @@ struct tdev {
     struct vi_frame  pkt;           /* the frame mtouch reads through the callbacks */
     struct mtouch_device *mt;
     int32_t  xmin, ymin;
+    uint32_t caps;                  /* MTOUCH_CAPABILITIES_* the device supports */
+    int32_t  pmin, major_min, minor_min, orient_min;
     int      chid, coid, iid;
     timer_t  timer;
     pthread_t thread;
@@ -112,6 +114,62 @@ static int get_coords(void *packet, uint8_t idx, int32_t *x, int32_t *y, void *a
     *x = td->invert_x ? w - 1 - px : px;
     *y = td->invert_y ? h - 1 - py : py;
     return 0;
+}
+
+/*
+ * Optional axes. Each callback is only registered when the device config
+ * reports the axis (see read_surface), so mtouch never asks for one we lack.
+ * Values are passed on in device units, shifted to start at 0.
+ */
+static int get_touch_pressure(void *packet, uint8_t idx, uint32_t *pressure, void *arg)
+{
+    struct vi_frame *f = packet;
+    struct tdev *td = arg;
+    if (idx >= f->nslots)
+        return -1;
+    *pressure = (uint32_t)(f->c[idx].pressure - td->pmin);
+    return 0;
+}
+
+static int get_touch_width(void *packet, uint8_t idx, uint32_t *width, void *arg)
+{
+    struct vi_frame *f = packet;
+    struct tdev *td = arg;
+    if (idx >= f->nslots)
+        return -1;
+    *width = (uint32_t)(f->c[idx].major - td->major_min);
+    return 0;
+}
+
+/* evdev: a device without ABS_MT_TOUCH_MINOR has round contacts (minor = major) */
+static int get_touch_height(void *packet, uint8_t idx, uint32_t *height, void *arg)
+{
+    struct vi_frame *f = packet;
+    struct tdev *td = arg;
+    if (idx >= f->nslots)
+        return -1;
+    if (td->caps & MTOUCH_CAPABILITIES_HEIGHT)
+        *height = (uint32_t)(f->c[idx].minor - td->minor_min);
+    else
+        *height = (uint32_t)(f->c[idx].major - td->major_min);
+    return 0;
+}
+
+static int get_touch_orientation(void *packet, uint8_t idx, uint32_t *orientation, void *arg)
+{
+    struct vi_frame *f = packet;
+    struct tdev *td = arg;
+    if (idx >= f->nslots)
+        return -1;
+    *orientation = (uint32_t)(f->c[idx].orientation - td->orient_min);
+    return 0;
+}
+
+static void get_seq_id(void *packet, uint32_t *seq_id, void *arg)
+{
+    struct vi_frame *f = packet;
+    (void)arg;
+    *seq_id = f->seq;
 }
 
 static int get_down_count(void *packet, uint32_t *count, void *arg)
@@ -272,6 +330,26 @@ static int read_surface(struct tdev *td)
     td->ymin = (int32_t)abs.min;
     td->st.height = abs.max - abs.min + 1;
 
+    /* optional axes: advertise only what this device really reports */
+    td->caps = MTOUCH_CAPABILITIES_CONTACT_ID | MTOUCH_CAPABILITIES_COORDS |
+               MTOUCH_CAPABILITIES_CONTACT_COUNT | MTOUCH_CAPABILITIES_SEQ_ID;
+    if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_PRESSURE, &abs, sizeof(abs))) {
+        td->caps |= MTOUCH_CAPABILITIES_PRESSURE;
+        td->pmin = (int32_t)abs.min;
+    }
+    if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_TOUCH_MAJOR, &abs, sizeof(abs))) {
+        td->caps |= MTOUCH_CAPABILITIES_WIDTH;
+        td->major_min = (int32_t)abs.min;
+    }
+    if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_TOUCH_MINOR, &abs, sizeof(abs))) {
+        td->caps |= MTOUCH_CAPABILITIES_HEIGHT;
+        td->minor_min = (int32_t)abs.min;
+    }
+    if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_ORIENTATION, &abs, sizeof(abs))) {
+        td->caps |= MTOUCH_CAPABILITIES_ORIENTATION;
+        td->orient_min = (int32_t)abs.min;
+    }
+
     vi_parser_init(&td->parser, nslots);
     td->st.nslots = td->parser.frame.nslots;
     return 0;
@@ -304,6 +382,7 @@ void *mtouch_driver_init(const char *options)
         .is_contact_down = is_contact_down,
         .get_coords      = get_coords,
         .get_down_count  = get_down_count,
+        .get_seq_id      = get_seq_id,
     };
 
     cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
@@ -335,8 +414,17 @@ void *mtouch_driver_init(const char *options)
         (td->coid = ConnectAttach(0, 0, td->chid, _NTO_SIDE_CHANNEL, 0)) == -1)
         goto fail;
 
-    params.capabilities = MTOUCH_CAPABILITIES_CONTACT_ID | MTOUCH_CAPABILITIES_COORDS |
-                          MTOUCH_CAPABILITIES_CONTACT_COUNT;
+    if (td->caps & MTOUCH_CAPABILITIES_PRESSURE)
+        funcs.get_touch_pressure = get_touch_pressure;
+    if (td->caps & MTOUCH_CAPABILITIES_WIDTH) {
+        funcs.get_touch_width = get_touch_width;
+        funcs.get_touch_height = get_touch_height;
+    }
+    if (td->caps & MTOUCH_CAPABILITIES_ORIENTATION)
+        funcs.get_touch_orientation = get_touch_orientation;
+    params.capabilities = td->caps;
+    if (td->caps & MTOUCH_CAPABILITIES_WIDTH)
+        params.capabilities |= MTOUCH_CAPABILITIES_HEIGHT;   /* minor falls back to major */
     params.flags = 0;
     params.max_touchpoints = td->st.nslots;
     params.width = td->swap_xy ? td->st.height : td->st.width;

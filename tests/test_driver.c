@@ -106,6 +106,10 @@ int resmgr_attach(dispatch_t *d, resmgr_attr_t *a, const char *p, enum _file_typ
 
 /* ---- fake virtio device: QEMU's virtio-multitouch config ---- */
 
+/* 1: a richer panel (e.g. a host touchscreen passed through with
+ * virtio-input-host-pci) that also reports pressure, size and orientation */
+static int dev_full_axes;
+
 int vpci_open(struct vpci *d, unsigned index, uint16_t did)
 {
     memset(d, 0, sizeof(*d));
@@ -134,6 +138,13 @@ int vpci_setup_queue(struct vpci *d, uint16_t qidx, struct virtq *q, uint16_t ma
 uint8_t vpci_input_cfg(struct vpci *d, uint8_t select, uint8_t subsel, void *out, uint8_t outlen)
 {
     struct virtio_input_absinfo a = { 0, 0x7fff, 0, 0, 0 };
+    if (select == VIRTIO_INPUT_CFG_ABS_INFO && dev_full_axes &&
+        (subsel == ABS_MT_PRESSURE || subsel == ABS_MT_TOUCH_MAJOR || subsel == ABS_MT_ORIENTATION)) {
+        a.min = subsel == ABS_MT_PRESSURE ? 10 : 0;     /* pressure runs 10..255 */
+        a.max = 255;
+        memcpy(out, &a, outlen < sizeof(a) ? outlen : sizeof(a));
+        return sizeof(a);
+    }
     if (select == VIRTIO_INPUT_CFG_ID_NAME) {
         snprintf(out, outlen, "QEMU Virtio MultiTouch");
         return 22;
@@ -166,8 +177,8 @@ static void dev_send(struct virtq *q, uint16_t type, uint16_t code, int32_t valu
 
 static mtouch_driver_params_t got_params;
 static mtouch_driver_funcs_t got_funcs;
-struct digit { uint32_t id; int32_t x, y; };
-struct packet { uint32_t down; struct digit d[VI_MAX_SLOTS]; };
+struct digit { uint32_t id; int32_t x, y; uint32_t pressure, w, h, orient; };
+struct packet { uint32_t down, seq; struct digit d[VI_MAX_SLOTS]; };
 static struct packet packets[32];
 static int npackets, detached;
 
@@ -194,8 +205,17 @@ void mtouch_driver_process_packet(struct mtouch_device *dev, void *pkt, void *ar
         assert(got_funcs.get_contact_id(pkt, i, &d->id, arg) == 0);
         assert(got_funcs.get_coords(pkt, i, &d->x, &d->y, arg) == 0);
         assert(d->id < got_params.max_touchpoints);
+        if (got_funcs.get_touch_pressure)
+            assert(got_funcs.get_touch_pressure(pkt, i, &d->pressure, arg) == 0);
+        if (got_funcs.get_touch_width) {
+            assert(got_funcs.get_touch_width(pkt, i, &d->w, arg) == 0);
+            assert(got_funcs.get_touch_height(pkt, i, &d->h, arg) == 0);
+        }
+        if (got_funcs.get_touch_orientation)
+            assert(got_funcs.get_touch_orientation(pkt, i, &d->orient, arg) == 0);
     }
     assert(p.down == n);    /* get_down_count agrees with the digits */
+    got_funcs.get_seq_id(pkt, &p.seq, arg);
     assert(got_funcs.is_contact_down(pkt, got_params.max_touchpoints, &(int){0}, arg) == -1);
     pthread_mutex_lock(&mu);
     packets[npackets++] = p;
@@ -240,9 +260,12 @@ int main(void)
     assert(td);
     assert(got_params.max_touchpoints == 11);               /* ABS_MT_SLOT max 10 -> 11 slots */
     assert(got_params.width == 32768 && got_params.height == 32768);
+    /* QEMU's device has no pressure or size axes: not advertised, no callbacks */
     assert(got_params.capabilities == (MTOUCH_CAPABILITIES_CONTACT_ID |
                                        MTOUCH_CAPABILITIES_COORDS |
-                                       MTOUCH_CAPABILITIES_CONTACT_COUNT));
+                                       MTOUCH_CAPABILITIES_CONTACT_COUNT |
+                                       MTOUCH_CAPABILITIES_SEQ_ID));
+    assert(!got_funcs.get_touch_pressure && !got_funcs.get_touch_width);
     assert(td->prio == 30 && !strcmp(td->st.name, "QEMU Virtio MultiTouch"));
     assert(strstr(last_log, "ready: 11 slots") && last_sev == SLOG2_INFO);
     while (attach_irq == -2)
@@ -256,6 +279,7 @@ int main(void)
     wait_packets(1);
     assert(packets[0].down == 1 && packets[0].d[0].id == 0);
     assert(packets[0].d[0].x == 1000 && packets[0].d[0].y == 2000);
+    assert(packets[0].seq == 1);
 
     /* frames 2 and 3 in one interrupt: second finger, then first one moves */
     touch(&td->q, 3, 101, 30000, 30000);
@@ -289,6 +313,30 @@ int main(void)
     }
     mtouch_driver_fini(td);
     assert(detached == 1);
+    detached = 0;
+
+    /* a device with pressure, size and orientation: advertised and read back */
+    dev_full_axes = 1;
+    td = mtouch_driver_init("stats=none");
+    assert(td);
+    assert(got_params.capabilities & MTOUCH_CAPABILITIES_PRESSURE);
+    assert(got_params.capabilities & MTOUCH_CAPABILITIES_WIDTH);
+    assert(got_params.capabilities & MTOUCH_CAPABILITIES_HEIGHT);
+    assert(got_params.capabilities & MTOUCH_CAPABILITIES_ORIENTATION);
+    npackets = 0;
+    touch(&td->q, 1, 5, 400, 500);
+    dev_send(&td->q, EV_ABS, ABS_MT_PRESSURE, 110);
+    dev_send(&td->q, EV_ABS, ABS_MT_TOUCH_MAJOR, 40);
+    dev_send(&td->q, EV_ABS, ABS_MT_ORIENTATION, 3);
+    syn(&td->q);
+    push_pulse(PULSE_IRQ);
+    wait_packets(1);
+    assert(packets[0].d[0].pressure == 100);            /* 110 - min 10 */
+    assert(packets[0].d[0].w == 40 && packets[0].d[0].h == 40);   /* no minor axis: round */
+    assert(packets[0].d[0].orient == 3);
+    mtouch_driver_fini(td);
+    dev_full_axes = 0;
+    npackets = 0;
 
     /* orientation options: swap, then invert, applied in get_coords */
     {
