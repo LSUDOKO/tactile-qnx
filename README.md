@@ -21,6 +21,7 @@
 </p>
 
 <p align="center">
+  <a href="https://tactile-qnx.adoranto737.workers.dev">Website</a> ·
   <a href="#demo">Demo</a> ·
   <a href="#see-it-work-step-by-step">Step by step</a> ·
   <a href="#how-it-works">Architecture</a> ·
@@ -300,6 +301,7 @@ Three things go beyond a driver:
 | Session recording from `mtouch`'s event stream, replayed with its original timing | `tools/tactile-verify.c -o`, `gesture.py --play` |
 | Latency report: idle against loaded, saved as evidence | `tests/qnx/latency-report.sh` |
 | One-archive packaging (`make dist`) | `Makefile` |
+| Landing page with a canvas you can draw on with several fingers, served from Cloudflare | `site/`, `wrangler.jsonc` |
 
 Every option, the stats format, logging, tracing and the tools are described
 in [docs/reference.md](docs/reference.md). Changes are in

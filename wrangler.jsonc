@@ -1,0 +1,9 @@
+// The project's landing page, served as static files by a Cloudflare Worker.
+//   site/build.sh && npx wrangler deploy
+{
+  "name": "tactile-qnx",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "build/site"
+  }
+}

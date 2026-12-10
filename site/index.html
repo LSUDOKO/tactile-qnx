@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tactile: a virtio multitouch driver for QNX 8.0</title>
+<meta name="description" content="Tactile is a Touch DDK driver that gives a QNX 8.0 guest in a virtual machine real multi-finger touch: tap, swipe, pinch, rotate, up to ten fingers.">
+<meta property="og:title" content="Tactile: a virtio multitouch driver for QNX 8.0">
+<meta property="og:description" content="Ten real fingers for a QNX guest in a virtual machine, through QNX's own touch stack.">
+<meta property="og:image" content="img/banner.png">
+<meta name="theme-color" content="#101418">
+<link rel="icon" href="img/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #101418; --raised: #171c22; --line: #27313b;
+  --ink: #f2f4f7; --soft: #9aa4b2;
+  --red: #ff5a5f; --green: #3ecf8e; --blue: #4ea1ff; --amber: #ffc145;
+  --measure: 62ch;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font: 400 1.0625rem/1.6 "Space Grotesk", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--blue); text-underline-offset: 0.2em; }
+a:focus-visible, button:focus-visible, video:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+img, video { max-width: 100%; height: auto; display: block; }
+code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.875em; }
+.wrap { width: min(100% - 2.5rem, 72rem); margin-inline: auto; }
+
+/* the hero is the product: a canvas that draws one colour per finger */
+.hero { position: relative; min-height: min(100svh, 56rem); display: grid; align-items: end; overflow: hidden; }
+#paint { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.hero-text { position: relative; pointer-events: none; padding-block: 5.5rem 3.5rem; }
+.hero-text a, .hero-text button { pointer-events: auto; }
+.logo { width: 9.5rem; margin-bottom: clamp(3rem, 14vh, 9rem); }
+h1 { font-size: clamp(2.4rem, 6.2vw, 5.25rem); line-height: 1.02; letter-spacing: -0.035em; font-weight: 500; margin: 0 0 1.25rem; max-width: 15ch; }
+.lede { font-size: clamp(1.1rem, 1.6vw, 1.35rem); color: var(--soft); max-width: 46ch; margin: 0 0 2rem; }
+.lede strong { color: var(--ink); font-weight: 500; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.btn { display: inline-block; padding: 0.8rem 1.3rem; border-radius: 999px; font: inherit; font-weight: 500; text-decoration: none; border: 1px solid var(--line); color: var(--ink); background: var(--raised); }
+.btn.main { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.hint { position: absolute; right: 1.25rem; bottom: 1.25rem; color: var(--soft); font-size: 0.9rem; pointer-events: none; }
+
+section { padding-block: clamp(3.5rem, 9vw, 7rem); }
+h2 { font-size: clamp(1.7rem, 3.2vw, 2.6rem); line-height: 1.1; letter-spacing: -0.025em; font-weight: 500; margin: 0 0 1rem; max-width: 22ch; }
+p { max-width: var(--measure); margin: 0 0 1rem; }
+.soft { color: var(--soft); }
+.film video { width: 100%; border-radius: 14px; background: #000; margin-top: 2rem; }
+
+table { border-collapse: collapse; width: 100%; max-width: 54rem; margin-top: 2rem; }
+th, td { text-align: left; padding: 0.9rem 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+th { font-weight: 400; color: var(--soft); width: 55%; padding-right: 1.5rem; }
+td { font-weight: 500; }
+td small { display: block; font-weight: 400; color: var(--soft); font-size: 0.9rem; }
+
+.gestures { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; margin-top: 2rem; }
+figure { margin: 0; }
+.gestures img, .pair img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+figcaption { color: var(--soft); font-size: 0.95rem; padding-top: 0.6rem; max-width: 44ch; }
+.arch img { border-radius: 12px; margin-top: 2rem; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 2.5rem 2rem; margin-top: 2rem; }
+.pair h3 { font-size: 1.25rem; font-weight: 500; margin: 1.1rem 0 0.4rem; letter-spacing: -0.01em; }
+.pair p { color: var(--soft); font-size: 1rem; }
+
+pre { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.4rem; overflow-x: auto; line-height: 1.75; max-width: 54rem; margin: 2rem 0 1rem; }
+pre .c { color: var(--soft); }
+footer { border-top: 1px solid var(--line); padding-block: 2.5rem 4rem; color: var(--soft); font-size: 0.95rem; }
+footer p { max-width: 70ch; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <canvas id="paint" aria-label="A drawing surface: every finger or pointer leaves a trail in its own colour"></canvas>
+  <div class="wrap hero-text">
+    <img class="logo" src="img/logo-on-dark.svg" alt="Tactile">
+    <h1>Ten fingers for QNX in a virtual machine</h1>
+    <p class="lede">Tactile is a virtio multitouch driver for QNX 8.0. <strong>Draw on this page with as many fingers as you have</strong>: that is the input it gives a QNX guest in QEMU, through QNX's own touch stack.</p>
+    <div class="actions">
+      <a class="btn main" href="#film">Watch the film</a>
+      <a class="btn" href="https://github.com/LSUDOKO/tactile-qnx">Source on GitHub</a>
+    </div>
+  </div>
+  <div class="hint" id="hint">Five fingers at once clear the canvas</div>
+</header>
+
+<main>
+<section class="film" id="film">
+  <div class="wrap">
+    <h2>The driver on QNX 8.0, in 95 seconds</h2>
+    <p class="soft">Everything that looks like a product in this film is a recording of the real thing: the QNX display captured over VNC, and the host terminal.</p>
+    <video controls preload="none" poster="video/poster.jpg" src="video/tactile-demo.mp4"></video>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Measured on QNX 8.0 in QEMU</h2>
+    <p class="soft">The driver times itself with <code>ClockCycles()</code> and publishes the result at <code>/dev/tactile/stats</code>. The logs behind every figure are in the repository.</p>
+    <table>
+      <tr><th>Frames delivered in the six-gesture check</th><td>97 of 97<small>every finger that went down was released</small></td></tr>
+      <tr><th>Fingers at once</th><td>10</td></tr>
+      <tr><th>Latency from the interrupt to the hand-off to QNX's touch service</th><td>mean 67 µs<small>99% under 256 µs</small></td></tr>
+      <tr><th>The same, with both CPUs 98% busy at a lower priority</th><td>mean 74 µs<small>99% under 256 µs, worst frame 1.1 ms</small></td></tr>
+      <tr><th>Touch back after the driver is crashed on purpose</th><td>7 to 12 ms<small>ten crashes in a row; the display server and the app kept running</small></td></tr>
+    </table>
+    <p style="margin-top:1.5rem"><a href="https://github.com/LSUDOKO/tactile-qnx/tree/main/docs/evidence">Read the evidence logs</a></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Real gestures on a real QNX display</h2>
+    <p class="soft">A QNX Screen app drawing one colour per finger. The touches are sent from the host through QEMU's virtio device, the Tactile driver, <code>mtouch</code> and Screen.</p>
+    <div class="gestures">
+      <figure><img src="img/gif/ten-fingers.gif" alt="Ten coloured dots appear, then two of them pinch together" loading="lazy"><figcaption>Ten fingers down, then a pinch</figcaption></figure>
+      <figure><img src="img/gif/rotate.gif" alt="Two trails turn half a circle around the centre" loading="lazy"><figcaption>A two-finger rotation</figcaption></figure>
+      <figure><img src="img/gif/swipe-4.gif" alt="Four parallel trails cross the screen" loading="lazy"><figcaption>A four-finger swipe</figcaption></figure>
+      <figure><img src="img/gif/composition.gif" alt="A circle, swipes, a pinch and a rotation build up one drawing" loading="lazy"><figcaption>Six gestures, one drawing</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="arch">
+  <div class="wrap">
+    <h2>Where the driver sits</h2>
+    <p class="soft">QEMU places touch events in a queue inside the guest's memory and raises an interrupt. Tactile receives it as a QNX pulse on a real-time thread, parses the events into touch slots, and hands each frame to QNX's touch service, which passes it to Screen and the app.</p>
+    <img src="img/architecture-excalidraw.png" alt="Architecture: host tools send frames to QEMU's virtio multitouch device; inside the QNX guest the Tactile driver runs in the mtouch process and feeds the Touch DDK, Screen and the app; a stats file and a supervisor sit beside it" loading="lazy">
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>More than a driver</h2>
+    <div class="pair">
+      <div>
+        <img src="img/gif/crash-recovery.gif" alt="Concentric circles keep being drawn while the driver is crashed and restarted" loading="lazy">
+        <h3>It survives its own crash</h3>
+        <p>The driver is one process on a microkernel. Here it is made to crash twice in the middle of a stroke. A supervisor restarts it and the app carries on drawing.</p>
+      </div>
+      <div>
+        <img src="img/gif/mcp-agent.gif" alt="A line, a pinch and a star are drawn on the QNX display by an AI agent" loading="lazy">
+        <h3>An AI agent can use the screen</h3>
+        <p>A Model Context Protocol server gives an agent a screenshot tool and touch tools. It sees the QNX display and touches it through the same path as a finger.</p>
+      </div>
+      <div>
+        <img src="img/screens/06-latency.png" alt="Terminal output of the latency report, idle and under load" loading="lazy">
+        <h3>It measures itself</h3>
+        <p>A latency histogram for every frame, idle and with every CPU busy, read from a file the driver serves.</p>
+      </div>
+      <div>
+        <img src="img/screens/09-e2e.png" alt="Terminal output of the end-to-end test passing on two transports" loading="lazy">
+        <h3>Two transports, tested in CI</h3>
+        <p>virtio-pci for QEMU on x86 and virtio-mmio for machines without PCI, both run against QEMU's real device on every push.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Run it</h2>
+    <p class="soft">You need QNX SDP 8.0 (the free non-commercial licence works) and QEMU.</p>
+<pre><code>git clone https://github.com/LSUDOKO/tactile-qnx &amp;&amp; cd tactile-qnx
+make                                   <span class="c"># build the driver with qcc</span>
+host/make-image.sh ~/qnx-image         <span class="c"># a QNX image with touch ready at boot</span>
+host/run-qemu.sh ~/qnx-image/output    <span class="c"># boot it with a virtio multitouch device</span>
+host/gesture.py pinch                  <span class="c"># touch the screen from the host</span></code></pre>
+    <p><a href="https://github.com/LSUDOKO/tactile-qnx#see-it-work-step-by-step">Follow the step-by-step guide</a> or <a href="https://github.com/LSUDOKO/tactile-qnx/blob/main/docs/codelab.md">work through the codelab</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Tactile is open source under the Apache-2.0 licence. Built for the QNX Global Hackathon, Low-level Software category.</p>
+    <p>QNX is a trademark of BlackBerry Limited. This project is not affiliated with or endorsed by BlackBerry.</p>
+  </div>
+</footer>
+
+<script>
+// The hero canvas works like the project's demo app: one colour per finger, round 12 px trails,
+// five fingers at once clear it. An opening pinch plays once so the canvas is never empty.
+(() => {
+  const cv = document.getElementById('paint'), cx = cv.getContext('2d');
+  const colours = ['#ff5a5f', '#3ecf8e', '#4ea1ff', '#ffc145', '#c77dff', '#00d1d1', '#ff8c42', '#f15bb5', '#9ef01a', '#e0e0e0'];
+  const down = new Map();       // pointerId -> { x, y, colour }
+  let touched = false, raf = 0;
+
+  function size() {
+    const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    cv.width = r.width * d; cv.height = r.height * d;
+    cx.setTransform(d, 0, 0, d, 0, 0); cx.lineCap = 'round'; cx.lineWidth = 12;
+  }
+  function line(a, b, colour) {
+    cx.strokeStyle = colour; cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke();
+  }
+  function freeColour() {
+    const used = new Set([...down.values()].map(f => f.colour));
+    return colours.find(c => !used.has(c)) || colours[0];
+  }
+  function at(e) { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+
+  cv.addEventListener('pointerdown', e => {
+    if (!touched) { touched = true; cancelAnimationFrame(raf); cx.clearRect(0, 0, cv.width, cv.height); }
+    const p = at(e); down.set(e.pointerId, { ...p, colour: freeColour() });
+    if (down.size >= 5) { cx.clearRect(0, 0, cv.width, cv.height); return; }
+    line(p, p, down.get(e.pointerId).colour);
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', e => {
+    const f = down.get(e.pointerId); if (!f || down.size >= 5) return;
+    const p = at(e); line(f, p, f.colour); f.x = p.x; f.y = p.y;
+  });
+  for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, e => down.delete(e.pointerId));
+  addEventListener('resize', () => { if (!touched) { size(); } });
+
+  size();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // opening: two fingers turn around a point on the right side of the hero
+  const t0 = performance.now(), dur = 2600;
+  let last = null;
+  (function step(now) {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    const w = cv.clientWidth, h = cv.clientHeight;
+    const wide = w > 800, c = { x: w * (wide ? 0.74 : 0.68), y: h * (wide ? 0.36 : 0.16) }, r = Math.min(w, h) * (wide ? 0.2 : 0.13), a = e * Math.PI * 1.15 - 0.5;
+    const p = [0, Math.PI].map(o => ({ x: c.x + Math.cos(a + o) * r * 1.5, y: c.y + Math.sin(a + o) * r }));
+    if (last) { line(last[0], p[0], colours[0]); line(last[1], p[1], colours[2]); }
+    last = p;
+    if (k < 1 && !touched) raf = requestAnimationFrame(step);
+  })(t0);
+})();
+</script>
+</body>
+</html>

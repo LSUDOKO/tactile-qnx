@@ -8,3 +8,9 @@ __pycache__/
 qemu-*.log
 .env
 .env.*
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example
