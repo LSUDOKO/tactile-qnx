@@ -6,7 +6,11 @@
 #   start-tactile.sh fault      crash-recovery demo: the driver crashes every 300 frames
 #
 # Run after Screen is up. Files are expected where install.sh puts them.
-CONF=/etc/system/config/mtouch-tactile.conf
+PREFIX=${PREFIX:-/data/tactile}
+CONF=$PREFIX/etc/mtouch-tactile.conf
+# mtouch loads libmtouch-virtio.so by name, so point the loader at our copy
+export LD_LIBRARY_PATH=$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export PATH=$PREFIX/bin:$PATH
 LOG=/tmp/tactile-guard.log
 
 if [ "$1" = "fault" ]; then

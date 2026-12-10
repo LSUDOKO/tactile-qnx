@@ -3,7 +3,7 @@
 #
 # Merge into your system policy, then:
 #   secpolcompile -o secpol.bin policy.txt     (put it at /proc/boot/secpol.bin)
-#   on -T mtouch_tactile_t mtouch -c /etc/system/config/mtouch-tactile.conf
+#   on -T mtouch_tactile_t mtouch -c /data/tactile/etc/mtouch-tactile.conf
 # Check the type with:  pidin -f a_n | grep mtouch
 #
 # mtouch itself also talks to Screen; start from the type your BSP gives
