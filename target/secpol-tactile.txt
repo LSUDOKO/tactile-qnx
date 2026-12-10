@@ -1,0 +1,32 @@
+# QNX security policy fragment for running mtouch with Tactile as a non-root
+# process that can do exactly what the driver needs and nothing else.
+#
+# Merge into your system policy, then:
+#   secpolcompile -o secpol.bin policy.txt     (put it at /proc/boot/secpol.bin)
+#   on -T mtouch_tactile_t mtouch -c /etc/system/config/mtouch-tactile.conf
+# Check the type with:  pidin -f a_n | grep mtouch
+#
+# mtouch itself also talks to Screen; start from the type your BSP gives
+# mtouch and add these, or run secpolgenerate once to record what it uses.
+
+type mtouch_tactile_t;
+
+allow mtouch_tactile_t self:ability {
+    # ThreadCtl(_NTO_TCTL_IO): libpci config-space access uses port I/O on x86
+    io
+    # InterruptAttachEvent() for the virtio INTx line.
+    # Narrow it to your line once known, e.g. interrupt:11
+    interrupt
+    # mmap_device_memory() for the virtio BAR windows.
+    # (The queue's DMA memory is MAP_PHYS|MAP_ANON, which needs no ability.)
+    # Narrow it to the BAR range shown by tactile-probe or pci-tool.
+    mem_phys
+    # resmgr_attach() for /dev/tactile/stats, on the public channel of dispatch_create()
+    pathspace
+    public_channel
+    # the receive thread runs at priority 21 (option prio=)
+    priority
+};
+
+# Without "priority" the driver still runs: it logs that the priority was
+# refused and uses mtouch's own priority (tests/test_driver.c covers this).
