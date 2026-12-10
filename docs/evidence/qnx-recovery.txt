@@ -1,0 +1,51 @@
+Crash recovery on QNX 8.0 (QEMU 11.1.3, KVM). start-tactile.sh fault: the driver raises SIGSEGV
+after every 300 frames. Host: gesture.py circle --steps 100, repeated.
+
+# cat /tmp/tactile-guard.log
+guard: started mtouch; /dev/tactile/stats present after 6.3 ms
+guard: /dev/tactile/stats is gone, the driver process died; restart 1
+guard: touch back after 6.8 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 2
+guard: touch back after 7.6 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 3
+guard: touch back after 7.0 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 4
+guard: touch back after 7.0 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 5
+guard: touch back after 7.2 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 6
+guard: touch back after 12.0 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 7
+guard: touch back after 8.0 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 8
+guard: touch back after 7.3 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 9
+guard: touch back after 6.7 ms (/dev/tactile/stats present)
+guard: /dev/tactile/stats is gone, the driver process died; restart 10
+guard: touch back after 9.1 ms (/dev/tactile/stats present)
+
+# slog2info | grep fault   (last two)
+Dec 10 19:34:27.025                tactile.7860246               driver      0  fault injection after 300 frames: crashing now
+Dec 10 19:34:33.680                tactile.7868436               driver      0  fault injection after 300 frames: crashing now
+
+# pidin: Screen and the app are the same processes as before the crashes
+ 5468181 screen -c /data/qnxbits/etc/graphics.conf 
+ 7086107 tactile-guard -d -w /dev/tactile/stats -l /tmp/tactile-guard.
+ 7823388 fingerpaint -v 
+ 7876630 mtouch -r -c /tmp/mtouch-tactile-fault.conf 
+
+# fingerpaint -v: what the app logged when the driver process died (3 crashes while it ran)
+      3 close event for object type 3: not our window, carrying on
+
+# fingerpaint -v: a 3-finger swipe sent after the crashes, same app process
+touch   id 1 at 640,384
+touch   id 2 at 716,384
+move    id 0 at 819,384
+move    id 1 at 896,384
+move    id 2 at 972,384
+move    id 0 at 1075,384
+move    id 1 at 1151,384
+move    id 2 at 1228,384
+release id 0 at 1075,384
+release id 1 at 1151,384
+release id 2 at 1228,384
