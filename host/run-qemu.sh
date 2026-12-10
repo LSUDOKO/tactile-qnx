@@ -63,7 +63,7 @@ if [ $dry -eq 1 ]; then
     exit 0
 fi
 if ! qemu-system-x86_64 -device help 2>/dev/null | grep -q "\"$gpu\""; then
-    echo "run-qemu.sh: this QEMU has no $gpu device. On Arch: pacman -S qemu-hw-display-virtio-vga-gl" >&2
+    echo "run-qemu.sh: this QEMU has no $gpu device. On Arch: pacman -S qemu-hw-display-virtio-gpu qemu-hw-display-virtio-gpu-gl qemu-hw-display-virtio-vga qemu-hw-display-virtio-vga-gl qemu-ui-sdl qemu-ui-opengl" >&2
     echo "  qemu-ui-sdl qemu-ui-opengl; elsewhere install your distro's QEMU virtio-gpu/OpenGL packages." >&2
     echo "  Or set TACTILE_GPU=VGA TACTILE_DISPLAY=none for a headless run (no Screen output)." >&2
     exit 1
