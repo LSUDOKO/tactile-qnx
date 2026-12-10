@@ -129,7 +129,7 @@ def main():
     image = build_initramfs(work, module)
     accel = "kvm" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "tcg"
     proc = subprocess.Popen(
-        [qemu, "-machine", f"q35,accel={accel}", "-m", "256", "-display", "none",
+        [qemu, "-machine", f"q35,accel={accel}", "-cpu", "max", "-m", "256", "-display", "none",
          "-kernel", kernel, "-initrd", image,
          "-append", "console=ttyS0 quiet loglevel=1 rdinit=/init panic=-1",
          "-device", "virtio-multitouch-pci", "-serial", "stdio", "-no-reboot",
