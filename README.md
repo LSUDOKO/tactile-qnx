@@ -57,13 +57,16 @@ Software category.
 
 ## Demo
 
-[![The demo film: ten fingers land on the QNX display, then the logo draws itself](docs/img/gif/film-teaser.gif)](docs/video/tactile-demo.mp4)
+[![The demo film: a gesture typed on the host draws on the QNX display beside it](docs/img/gif/film-teaser.gif)](docs/video/tactile-demo.mp4)
 
-**[Watch the demo film (95 seconds, with sound)](docs/video/tactile-demo.mp4)**:
-real footage of the driver on QNX 8.0, from the first touch to a crash it
-recovers from. The shot list is in [docs/video-script.md](docs/video-script.md);
-the soundtrack is synthesised by [docs/film/make_audio.py](docs/film/make_audio.py),
-so the film contains no third-party music.
+**[Watch the demo film (93 seconds, narrated)](docs/video/tactile-demo.mp4)**:
+the problem, then the fix working: commands typed on the host on one side,
+the real QNX 8.0 display drawing each gesture on the other, the path of one
+touch through the stack, and the measured latency and crash recovery. The shot
+list, what is recorded and what is drawn, and the photo credits are in
+[docs/video-script.md](docs/video-script.md). The music is synthesised by
+[docs/film/make_audio.py](docs/film/make_audio.py), so the film contains no
+third-party music.
 
 ![fingerpaint on QNX 8.0, drawn by scripted multi-finger gestures](docs/img/gif/composition.gif)
 

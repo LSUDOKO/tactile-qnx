@@ -1,0 +1,20 @@
+01|QNX runs the touchscreens in cars, hospitals and factories.
+02|Teams build those screens in a virtual machine, long before the hardware exists.
+03|But a QNX guest in QEMU has no driver for virtio touch. You get one mouse pointer.
+04|No pinch. No rotate. No second finger.
+05|Tactile is the missing driver.
+06|Type a gesture on the host, and it lands on the QNX display.
+07|Three fingers.
+08|A pinch.
+09|A rotation.
+10|Ten fingers at once, each with its own colour.
+11|Here is the path of one touch.
+12|QEMU puts the event in a virtio queue.
+13|Tactile reads it, builds a touch frame, and hands it to the QNX touch service.
+14|Screen delivers it to the app.
+15|The driver times every frame. Sixty seven microseconds on average.
+16|Seventy four, with both processors fully loaded.
+17|Crash the driver, and touch is back within twelve milliseconds. The app keeps running.
+18|An AI agent can use the screen too, through the same driver.
+19|And every claim is checked on QNX itself.
+20|Tactile. Ten fingers for QNX, in a virtual machine.
