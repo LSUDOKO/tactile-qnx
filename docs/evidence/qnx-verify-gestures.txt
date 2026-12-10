@@ -1,0 +1,29 @@
+checked 2026-12-10 19:39 UTC
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+gestures: tap, 3-finger swipe, pinch, rotate, 10 fingers, circle
+fingers per gesture, as the Screen app saw them: 1 3 2 2 10 1   (expected: 1 3 2 2 10 1)
+fingers put down: 19, released: 19
+frames sent by the host: 97, frames the driver delivered: 97
+
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  97
+polls       1
+events      1051
+frames      97
+ignored     0
+max_down    10
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    6341
+latency_us  mean 103.5 max 269.2  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 128 us, p99 < 512 us
+  <     32 us  1
+  <     64 us  20
+  <    128 us  53
+  <    256 us  21
+  <    512 us  2
+verify-gestures: PASS

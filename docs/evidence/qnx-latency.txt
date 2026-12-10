@@ -1,0 +1,51 @@
+measured 2026-12-10 19:36 UTC
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+2 CPUs
+== idle
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  510
+polls       4
+events      2540
+frames      510
+ignored     0
+max_down    1
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    3898
+latency_us  mean 57.6 max 923.2  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 64 us, p99 < 256 us
+  <     32 us  48
+  <     64 us  317
+  <    128 us  137
+  <    256 us  7
+  <   1024 us  1
+== every CPU busy at priority 10 (driver thread at 21)
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  510
+polls       4
+events      2540
+frames      510
+ignored     0
+max_down    1
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    3898
+latency_us  mean 64.1 max 241.1  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 64 us, p99 < 128 us
+  <     32 us  6
+  <     64 us  283
+  <    128 us  216
+  <    256 us  5
+== top, while loaded
+CPU states: 99.2% user, 1.2% kernel
+  8949791     1  10 Run      00:00:28  49.26% sh                  
+  8949789     1  10 Run      00:00:28  49.23% sh                  
+load: stopped
