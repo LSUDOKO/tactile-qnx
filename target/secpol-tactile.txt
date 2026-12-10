@@ -28,5 +28,10 @@ allow mtouch_tactile_t self:ability {
     priority
 };
 
+# Logging: the driver writes to slogger2. If your policy does not let this
+# type reach slogger2, nothing breaks: messages go to mtouch's stderr instead.
+# Tracing (option trace=1) inserts user trace events; if your system restricts
+# that, add the "trace" ability here.
+#
 # Without "priority" the driver still runs: it logs that the priority was
 # refused and uses mtouch's own priority (tests/test_driver.c covers this).
