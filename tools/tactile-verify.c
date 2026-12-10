@@ -2,11 +2,11 @@
  * tactile-verify: read the touch events mtouch publishes and summarise them,
  * to check the whole QNX path (device -> driver -> mtouch) without a Screen app.
  *
- *   mtouch -r -c /etc/system/config/mtouch-tactile.conf &
+ *   mtouch -r -c /data/tactile/etc/mtouch-tactile.conf &
  *   tactile-verify [-f /dev/mtouch/touch_display0] [-t seconds] [-q]
  *
  * Then play gestures from the host (host/gesture.py). On exit it prints one
- * line per finished gesture ("gesture: fingers=2 frames=21 ...") and totals,
+ * line per finished gesture ("gesture: fingers=2 moves=40") and totals,
  * which tests/qnx/verify-gestures.sh compares with what was sent.
  */
 #include <errno.h>
