@@ -130,7 +130,7 @@ docs/     codelab, reference, demo script, architecture diagram, evidence logs
 Needs QNX SDP 8.0 (free non-commercial license from myQNX) on Linux.
 
 ```sh
-source ~/qnx800/qnxsdp-env.sh
+source ~/qnx800/qnxsdp-env.sh    # wherever your SDP is installed
 make                      # x86_64; ARCH=aarch64le for Arm
 ls build/x86_64/          # libmtouch-virtio.so tactile-probe tactile-guard tactile-verify fingerpaint
 ```
@@ -270,10 +270,10 @@ e2e: all scenarios passed
 | Parser, virtqueue, virtio-mmio transport | Run against QEMU's real device in CI (the two end-to-end passes above). |
 | Driver logic: packets, optional axes, rate limit, reset recovery, stats, logging | Run on the host against fakes of the QNX kernel, PCI and Touch DDK. |
 | Gesture player, MCP server, session recording | Run on the host, the first two against a real QEMU. |
-| virtio-pci transport and every QNX call (libpci, interrupts, resource manager, slogger2, Touch DDK, Screen) | Type-checked against stand-ins written from the QNX 8.0 documentation. Not yet built with QNX SDP 8.0 or run on QNX. |
+| virtio-pci transport and every QNX call (libpci, interrupts, resource manager, slogger2, Touch DDK, Screen) | Builds with QNX SDP 8.0 (`qcc` 12.2.0, x86_64) with no warnings: [build log](docs/evidence/qnx-build.txt). Not yet run on QNX. |
 
-Building with QNX SDP 8.0 and running in a QNX guest is the remaining step;
-logs go to [docs/evidence/](docs/evidence/) as they are captured.
+Running in a QNX guest is the remaining step; logs go to
+[docs/evidence/](docs/evidence/) as they are captured.
 
 ## Research behind the design
 
