@@ -20,6 +20,8 @@ Legend: `[x]` done and checked · `[~]` code written, needs QNX SDP 8.0 to build
 - [x] 1.2 `src/virtq.c`: split virtqueue for a device-writes-only queue (post buffers, pop used, recycle).
   - Check: `tests/test_virtq.c`, where a fake device pushes 200 000 events across the 16-bit index wrap.
 - [x] 1.3 CI: GitHub Actions runs `make test` and the QNX syntax check on every push.
+- [x] 1.4 End-to-end: `tests/e2e/run.py` boots a Linux guest with QEMU's `virtio-multitouch-pci` and checks that `src/vinput.c` parses every frame of six gestures. Runs in CI.
+  - Check: 6/6 pass, log in `docs/evidence/e2e-linux-guest.txt`.
 
 ## Phase 2: virtio PCI transport on QNX (`src/virtio_pci.c`)
 - [~] 2.1 Find `1af4:1052`, attach as owner, and enable memory decode and bus mastering.
@@ -34,28 +36,34 @@ Legend: `[x]` done and checked · `[~]` code written, needs QNX SDP 8.0 to build
 - [~] 3.2 Callbacks: `get_contact_id`, `is_contact_down`, `get_coords`, `get_down_count`.
 - [~] 3.3 Receive thread at a fixed priority. On each `SYN_REPORT` that changed something, call `mtouch_driver_process_packet()` once per frame, as the docs require.
 - [~] 3.4 `target/mtouch-tactile.conf`, `driver = virtio`.
+- [~] 3.5 Orientation options `swap_xy`, `invert_x`, `invert_y`.
+- [x] 3.6 Host test of the real driver file: `tests/test_driver.c` runs `mtouch_virtio.c` against a fake QNX kernel, PCI and Touch DDK (options, attach parameters, packets, interrupt and poll paths, stats, orientation, fault injection). It found and fixed a real bug: a refused `SCHED_FIFO` priority used to make init fail.
   - Check: `apps/fingerpaint` shows one coloured trail per finger. **This is the minimum to submit.**
 
 ## Phase 4: real-time and microkernel features
 These target the "Best Use of QNX-specific Technologies" prize.
-- [~] 4.1 Interrupt as a pulse: `SIGEV_PULSE_INIT` + `MsgRegisterEvent` + `InterruptAttachEvent(_NTO_INTR_FLAGS_TRK_MSK)` + `InterruptUnmask`. Falls back to a 1 ms timer pulse if no IRQ fires (known issue: IRQ 10 is dead on the QEMU image).
+- [~] 4.1 Interrupt as a pulse: `SIGEV_PULSE_INIT` + `MsgRegisterEvent` + `InterruptAttachEvent(_NTO_INTR_FLAGS_TRK_MSK)` + `InterruptUnmask`. A 20 ms safety poll runs alongside; with no interrupt, a 2 ms poll takes over (or `poll=MS`).
 - [~] 4.2 Latency: `ClockCycles()` from pulse receipt to the end of `mtouch_driver_process_packet()`, as a log2 histogram in microseconds.
 - [~] 4.3 Resource manager `/dev/tactile/stats`: `cat` shows frames, events, interrupts vs polls, max contacts and the latency histogram.
-- [~] 4.4 Security policy `target/secpol-tactile.txt`: the `mtouch_tactile_t` type gets only `io`, `interrupt`, `mem_phys` and its own path.
-- [~] 4.5 Crash isolation: the `fault=N` option makes the driver crash after N frames. `target/tactile-guard.sh` restarts mtouch and logs the recovery time. Screen and the app keep running.
+- [~] 4.4 Security policy `target/secpol-tactile.txt`: the `mtouch_tactile_t` type gets only `io`, `interrupt`, `mem_phys`, `pathspace`, `public_channel` and `priority`.
+- [~] 4.5 Crash isolation: the `fault=N` option makes the driver crash after N frames. `tools/tactile-guard.c` restarts mtouch and logs the recovery time. Screen and the app keep running.
+  - Host check: `tests/test_guard.sh` (3 restarts of a crashing child, recovery times reported).
+- [~] 4.7 `tools/tactile-verify`: reads `/dev/mtouch/touch_display0` (`mtouch -r`) and counts gestures, to check the whole QNX path without Screen.
 - [~] 4.6 Load test: `target/load.sh` runs CPU hogs below the driver's priority, and the latency histogram stays flat.
 
 ## Phase 5: host tooling (testing touch UIs in a VM)
 - [x] 5.1 `host/gesture.py`: scripted tap, swipe, pinch and five-finger gestures sent through QMP `input-send-event` (`mtt`).
   - Check: `host/gesture.py --self-test` starts QEMU with `virtio-multitouch-pci` and sends every gesture, and QEMU accepts them all.
-- [x] 5.2 `host/run-qemu.sh`: boots the QNX QSTI image with `virtio-vga-gl`, `virtio-multitouch-pci` and a QMP socket.
+- [~] 5.2 `host/run-qemu.sh`: boots a `mkqnximage` QEMU image with `virtio-vga-gl`, `virtio-multitouch-pci` and a QMP socket. Checked with `--dry-run` and the device set; not yet booted with a QNX image.
 
 ## Phase 6: submission package
 - [x] 6.1 README: "Judging criteria at a glance", evidence of QNX use (files and functions), build and run steps, research papers.
 - [x] 6.2 `docs/codelab.md`: "Your first QNX 8.0 touch driver with the Touch DDK on QEMU", for the codelab prize.
 - [x] 6.3 `docs/video-script.md`: a 2:50 demo plan.
+- [x] 6.7 Architecture diagram: `docs/img/architecture.{html,svg,png}`.
 - [ ] 6.4 Build on QNX SDP 8.0, run every `[~]` check, save logs to `docs/evidence/`, record the video.
-- [ ] 6.5 Make the GitHub repo public, add topics, submit on Devpost before **15 Dec 2026, 2:00 PM ET**.
+- [x] 6.5 Public GitHub repo with topics and tags.
+- [ ] 6.6 Submit on Devpost before **15 Dec 2026, 2:00 PM ET**.
 
 ## Stretch
 - [ ] Keyboard through `virtio-keyboard-pci`. Needs an io-hid registration API, which isn't documented for 8.0.
