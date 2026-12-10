@@ -8,14 +8,19 @@ virtio multitouch device and the Tactile driver, like a real finger.
 It talks to QEMU's QMP socket (the one host/run-qemu.sh opens) and speaks MCP
 over stdio. Python standard library only.
 
-    host/tactile_mcp.py --qmp /tmp/tactile-qmp.sock     # run as an MCP server
+    host/tactile_mcp.py --qmp /tmp/tactile-qmp.sock --vnc localhost:5900    # run as an MCP server
     host/tactile_mcp.py --unit                          # protocol checks, no QEMU
     host/tactile_mcp.py --self-test                     # start QEMU, drive every tool
 
 Register it with an MCP client, for example in .mcp.json:
 
     {"mcpServers": {"tactile": {"command": "python3",
-        "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock"]}}}
+        "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock", "--vnc", "localhost:5900"]}}}
+
+--vnc is where screenshots come from: the VNC server of the QNX guest
+(vncserv, forwarded to the host by host/run-qemu.sh). A QNX 8.0 guest draws
+on Screen's virtual display, which QEMU's own display does not show. Without
+--vnc the screenshot is QEMU's display (QMP screendump).
 
 Set TACTILE_SSH (for example "ssh -p 2222 root@localhost") to also offer the
 driver_stats tool, which reads /dev/tactile/stats in the guest.
@@ -26,12 +31,14 @@ import json
 import os
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gesture  # noqa: E402
+import vncshot  # noqa: E402
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_FRAMES = 2000       # about 30 s of touch at 60 frames a second
@@ -127,8 +134,8 @@ def frames_for(name, a):
 
 
 class Server:
-    def __init__(self, qmp_path, device=None, ssh=None):
-        self.qmp_path, self.device, self.ssh = qmp_path, device, ssh
+    def __init__(self, qmp_path, device=None, ssh=None, vnc=None):
+        self.qmp_path, self.device, self.ssh, self.vnc = qmp_path, device, ssh, vnc
         self.qmp = None
 
     def _qmp(self):
@@ -161,6 +168,12 @@ class Server:
         return [{"type": "text", "text": f"{name}: sent {n} frames, up to {fingers} finger(s)"}]
 
     def screenshot(self):
+        if self.vnc:
+            try:
+                data = vncshot.png(*vncshot.grab(*vncshot.parse_address(self.vnc), timeout=10))
+            except (OSError, ConnectionError, ValueError) as e:
+                raise ToolError(f"cannot read the guest display over VNC at {self.vnc}: {e}")
+            return [{"type": "image", "data": base64.b64encode(data).decode(), "mimeType": "image/png"}]
         fd, path = tempfile.mkstemp(prefix="tactile-shot-", suffix=".png")
         os.close(fd)
         try:
@@ -302,6 +315,14 @@ def unit():
     assert img["type"] == "image" and img["mimeType"] == "image/png"
     assert base64.b64decode(img["data"]).startswith(b"\x89PNG")
 
+    # no VNC server there: a clear tool error too
+    res = Server("/nonexistent", vnc="127.0.0.1:1").handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                           "params": {"name": "screenshot", "arguments": {}}})
+    assert res["result"]["isError"] and "over VNC" in res["result"]["content"][0]["text"]
+    # PNG encoding of a VNC frame: a 2x1 image, red then blue
+    data = vncshot.png(2, 1, bytes([255, 0, 0, 0, 0, 255]))
+    assert data.startswith(b"\x89PNG") and b"IHDR" in data and b"IEND" in data
+
     # QEMU not running: a clear tool error, not a crash
     res = Server("/nonexistent/qmp.sock").handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                                  "params": {"name": "tap", "arguments": {"x": 0, "y": 0}}})
@@ -316,8 +337,12 @@ def self_test(qemu):
         return 1
     tmp = tempfile.mkdtemp(prefix="tactile-mcp-")
     sock = os.path.join(tmp, "qmp.sock")
+    with socket.socket() as probe:              # a free TCP port for QEMU's VNC server
+        probe.bind(("127.0.0.1", 0))
+        vnc_port = probe.getsockname()[1]
     vm = subprocess.Popen([qemu, "-machine", "q35", "-display", "none", "-nodefaults",
                            "-device", "VGA", "-device", "virtio-multitouch-pci",
+                           "-vnc", f"127.0.0.1:{vnc_port - 5900}" if vnc_port >= 5900 else "none",
                            "-qmp", f"unix:{sock},server=on,wait=off"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     srv = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--qmp", sock],
@@ -353,6 +378,11 @@ def self_test(qemu):
         png = base64.b64decode(img["content"][0]["data"])
         assert png.startswith(b"\x89PNG")
         print(f"  screenshot   PNG, {len(png)} bytes")
+        if vnc_port >= 5900:                    # the same tool through a VNC server
+            vsrv = Server(sock, vnc=f"127.0.0.1:{vnc_port}")
+            vpng = base64.b64decode(vsrv.screenshot()[0]["data"])
+            assert vpng.startswith(b"\x89PNG") and len(vpng) > 100
+            print(f"  screenshot   over VNC: PNG, {len(vpng)} bytes")
         assert call("tap", x=7, y=0)["isError"]
         print(f"self-test: MCP server drove QEMU with {len(names)} tools listed")
         return 0
@@ -368,6 +398,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--qmp", default="/tmp/tactile-qmp.sock", help="QMP unix socket of the guest")
     ap.add_argument("--device", help="QOM id of the multitouch device, if several")
+    ap.add_argument("--vnc", metavar="HOST:PORT", help="take screenshots from this VNC server (the QNX guest's vncserv)")
     ap.add_argument("--unit", action="store_true", help="run protocol checks and exit")
     ap.add_argument("--self-test", action="store_true", help="drive every tool against a real QEMU")
     ap.add_argument("--qemu", default="qemu-system-x86_64")
@@ -377,7 +408,7 @@ def main():
         return 0
     if a.self_test:
         return self_test(a.qemu)
-    Server(a.qmp, a.device, os.environ.get("TACTILE_SSH")).serve(sys.stdin, sys.stdout)
+    Server(a.qmp, a.device, os.environ.get("TACTILE_SSH"), a.vnc).serve(sys.stdin, sys.stdout)
     return 0
 
 
