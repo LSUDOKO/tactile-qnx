@@ -52,7 +52,12 @@ check-qnx:
 	$(HOSTCC) $(SHIM) apps/fingerpaint.c
 	@echo "check-qnx: QNX sources type-check against the shim"
 
+# End-to-end: QEMU virtio-multitouch -> Linux guest -> src/vinput.c, checked
+# against gestures sent over QMP. Needs qemu-system-x86_64 and a host kernel.
+e2e:
+	python3 tests/e2e/run.py
+
 clean:
 	rm -rf build
 
-.PHONY: all test check-qnx clean
+.PHONY: all test check-qnx e2e clean
