@@ -1,0 +1,57 @@
+# Tactile: virtio multitouch driver for QNX 8.0
+#
+#   make            build for QNX (needs QNX SDP 8.0: source qnxsdp-env.sh first)
+#   make test       host unit tests (any Linux/macOS with a C compiler)
+#   make check-qnx  compile the QNX sources against tests/qnx-shim (no SDP needed)
+#   make clean
+
+ARCH    ?= x86_64
+QCC     ?= qcc -Vgcc_nto$(ARCH)
+CFLAGS  ?= -O2 -g -Wall -Wextra -std=gnu11
+OUT     := build/$(ARCH)
+
+CORE    := src/vinput.c src/virtq.c
+DRV     := src/mtouch_virtio.c src/virtio_pci.c src/stats.c $(CORE)
+
+all: $(OUT)/libmtouch-virtio.so $(OUT)/tactile-probe $(OUT)/fingerpaint
+
+$(OUT):
+	mkdir -p $@
+
+$(OUT)/libmtouch-virtio.so: $(DRV) src/*.h | $(OUT)
+	$(QCC) $(CFLAGS) -shared -fPIC -o $@ $(DRV) -lpci -linputevents
+
+$(OUT)/tactile-probe: tools/tactile-probe.c src/virtio_pci.c $(CORE) src/*.h | $(OUT)
+	$(QCC) $(CFLAGS) -o $@ tools/tactile-probe.c src/virtio_pci.c $(CORE) -lpci
+
+$(OUT)/fingerpaint: apps/fingerpaint.c | $(OUT)
+	$(QCC) $(CFLAGS) -o $@ apps/fingerpaint.c -lscreen
+
+# ---- host checks (no QNX needed) ----
+HOSTCC     ?= cc
+HOSTCFLAGS := -O1 -g -Wall -Wextra -Werror -std=gnu11 -fsanitize=address,undefined
+
+test: build/host/test_vinput build/host/test_virtq
+	build/host/test_vinput
+	build/host/test_virtq
+
+build/host/test_%: tests/test_%.c $(CORE) src/*.h
+	mkdir -p build/host
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $< $(CORE)
+
+# Type-check the QNX-only files against minimal stand-ins of the QNX headers,
+# written from the QNX 8.0 docs. Catches typos and signature mistakes early;
+# the real proof is `make` with the SDP.
+SHIM := -Itests/qnx-shim -D__QNXNTO__ -D_GNU_SOURCE -D_LARGEFILE64_SOURCE -std=gnu11 -Wall -Wextra -Werror -fsyntax-only
+check-qnx:
+	$(HOSTCC) $(SHIM) src/mtouch_virtio.c
+	$(HOSTCC) $(SHIM) src/virtio_pci.c
+	$(HOSTCC) $(SHIM) src/stats.c
+	$(HOSTCC) $(SHIM) tools/tactile-probe.c
+	$(HOSTCC) $(SHIM) apps/fingerpaint.c
+	@echo "check-qnx: QNX sources type-check against the shim"
+
+clean:
+	rm -rf build
+
+.PHONY: all test check-qnx clean
