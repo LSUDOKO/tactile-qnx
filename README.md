@@ -138,6 +138,10 @@ ls build/x86_64/          # libmtouch-virtio.so tactile-probe tactile-guard tact
    host/gesture.py fingers --count 10
    ```
 
+End-to-end check on QNX: with Tactile running in the guest, `tests/qnx/verify-gestures.sh`
+plays six gestures and checks the finger counts `mtouch` reported, saving the
+guest output to `docs/evidence/qnx-verify-gestures.txt`.
+
 Crash recovery: `start-tactile.sh fault` makes the driver crash every 300
 frames, and `/tmp/tactile-guard.log` records each restart and its recovery
 time. Real-time load: `load.sh start` runs busy loops below the driver's

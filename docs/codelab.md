@@ -125,6 +125,11 @@ host/gesture.py pinch
 host/gesture.py fingers --count 10
 ```
 
+To check the whole path without watching the screen, run
+`tests/qnx/verify-gestures.sh` on the host: it reads `mtouch`'s own event
+stream in the guest with `tactile-verify` while it plays six gestures, and
+passes when every gesture arrives with the right number of fingers.
+
 Each finger gets its own colour in `fingerpaint`. Touch with five fingers to
 clear the canvas.
 
