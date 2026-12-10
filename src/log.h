@@ -1,7 +1,9 @@
 /*
  * log: driver messages go to slogger2, the QNX system logger, so they show
- * up in `slog2info` next to mtouch's own. If slogger2 refuses (not running,
- * or the security policy denies it) the message goes to stderr instead.
+ * up in `slog2info`. They use mtouch's default buffer when it has one (each
+ * line then starts with "tactile: "), otherwise a buffer set named "tactile".
+ * If slogger2 refuses (not running, or the security policy denies it) the
+ * message goes to stderr instead.
  */
 #ifndef TACTILE_LOG_H
 #define TACTILE_LOG_H
