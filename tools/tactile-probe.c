@@ -49,18 +49,22 @@ int main(int argc, char **argv)
     struct virtio_input_absinfo slots = { .max = 0 };
     char name[64] = { 0 };
     unsigned index = 0, poll = 0;
+    uint64_t mmio = 0;
+    int mmio_irq = -1;
     unsigned long limit = 0;
     int opt, chid, coid, iid = -1;
     struct sigevent ev;
     struct _pulse pulse;
 
-    while ((opt = getopt(argc, argv, "d:n:p")) != -1) {
+    while ((opt = getopt(argc, argv, "d:n:pm:i:")) != -1) {
         switch (opt) {
         case 'd': index = strtoul(optarg, NULL, 0); break;
         case 'n': limit = strtoul(optarg, NULL, 0); break;
         case 'p': poll = 1; break;
+        case 'm': mmio = strtoull(optarg, NULL, 0); break;
+        case 'i': mmio_irq = (int)strtol(optarg, NULL, 0); break;
         default:
-            fprintf(stderr, "usage: %s [-d index] [-n frames] [-p]\n", argv[0]);
+            fprintf(stderr, "usage: %s [-d index | -m mmio-address [-i irq]] [-n frames] [-p]\n", argv[0]);
             return 2;
         }
     }
@@ -68,7 +72,12 @@ int main(int argc, char **argv)
         perror("ThreadCtl(_NTO_TCTL_IO) (run as root)");
         return 1;
     }
-    if (vpci_open(&d, index, VIRTIO_PCI_DID_INPUT) != 0) {
+    if (mmio) {
+        if (vmmio_open(&d, mmio, mmio_irq, VIRTIO_ID_INPUT) != 0) {
+            fprintf(stderr, "no virtio-mmio input device at 0x%llx\n", (unsigned long long)mmio);
+            return 1;
+        }
+    } else if (vpci_open(&d, index, VIRTIO_PCI_DID_INPUT) != 0) {
         fprintf(stderr, "no virtio-input device #%u (QEMU: -device virtio-multitouch-pci)\n", index);
         return 1;
     }
