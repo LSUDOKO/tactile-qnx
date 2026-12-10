@@ -1,0 +1,6 @@
+-Itests/qnx-shim
+-D_GNU_SOURCE
+-D_LARGEFILE64_SOURCE
+-std=gnu11
+-Wall
+-Wextra
