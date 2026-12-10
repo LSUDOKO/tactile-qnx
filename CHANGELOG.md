@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.3.0)
+## 0.3.0
 
 Added
 - Pressure, contact size and orientation: reported to `mtouch` when the
