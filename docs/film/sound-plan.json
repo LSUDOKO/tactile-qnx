@@ -1,0 +1,419 @@
+{
+ "bpm": 100,
+ "duration": 94.6,
+ "offset": -0.67,
+ "music_gain": 0.72,
+ "fade_out": 2.2,
+ "sections": [
+  {
+   "from_bar": 0,
+   "to_bar": 2,
+   "layers": [
+    "pad"
+   ],
+   "gain": 0.8
+  },
+  {
+   "from_bar": 2,
+   "to_bar": 4,
+   "layers": [
+    "pad",
+    "arp_lo",
+    "kick"
+   ]
+  },
+  {
+   "from_bar": 4,
+   "to_bar": 6,
+   "layers": [
+    "pad",
+    "arp_lo",
+    "bass"
+   ]
+  },
+  {
+   "from_bar": 6,
+   "to_bar": 12,
+   "layers": [
+    "pad",
+    "bass",
+    "kick",
+    "hat",
+    "arp"
+   ]
+  },
+  {
+   "from_bar": 12,
+   "to_bar": 16,
+   "layers": [
+    "pad",
+    "bass",
+    "arp_lo",
+    "hat"
+   ],
+   "gain": 0.9
+  },
+  {
+   "from_bar": 16,
+   "to_bar": 19,
+   "layers": [
+    "pad",
+    "bass",
+    "kick",
+    "arp_lo"
+   ]
+  },
+  {
+   "from_bar": 19,
+   "to_bar": 24,
+   "layers": [
+    "pad",
+    "bass",
+    "kick",
+    "hat",
+    "arp"
+   ]
+  },
+  {
+   "from_bar": 24,
+   "to_bar": 25,
+   "layers": [
+    "pad"
+   ],
+   "gain": 0.8
+  },
+  {
+   "from_bar": 25,
+   "to_bar": 29,
+   "layers": [
+    "pad",
+    "bass",
+    "kick",
+    "hat"
+   ]
+  },
+  {
+   "from_bar": 29,
+   "to_bar": 33,
+   "layers": [
+    "pad",
+    "bass",
+    "kick",
+    "hat",
+    "arp"
+   ]
+  },
+  {
+   "from_bar": 33,
+   "to_bar": 36,
+   "layers": [
+    "pad",
+    "bass",
+    "kick",
+    "hat",
+    "arp_lo"
+   ]
+  },
+  {
+   "from_bar": 36,
+   "to_bar": 38,
+   "layers": [
+    "pad",
+    "arp_lo"
+   ],
+   "gain": 0.85
+  },
+  {
+   "from_bar": 38,
+   "to_bar": 41,
+   "layers": [
+    "pad",
+    "arp"
+   ],
+   "gain": 0.9
+  }
+ ],
+ "mutes": [
+  [
+   3.9,
+   4.13
+  ],
+  [
+   58.35,
+   58.67
+  ],
+  [
+   90.0,
+   90.27
+  ]
+ ],
+ "sfx": [
+  {
+   "kind": "tap",
+   "t": 4.02,
+   "finger": 0,
+   "gain": 0.8
+  },
+  {
+   "kind": "thud",
+   "t": 4.133,
+   "gain": 0.8
+  },
+  {
+   "kind": "whoosh",
+   "t": 10.0,
+   "len": 0.5
+  },
+  {
+   "kind": "chime",
+   "t": 10.2,
+   "note": 81,
+   "gain": 0.8
+  },
+  {
+   "kind": "whoosh",
+   "t": 13.067,
+   "len": 0.45,
+   "pan": -0.3
+  },
+  {
+   "kind": "tap",
+   "t": 16.667,
+   "finger": 2,
+   "gain": 0.6
+  },
+  {
+   "kind": "tap",
+   "t": 20.2,
+   "finger": 4,
+   "gain": 0.6
+  },
+  {
+   "kind": "whoosh",
+   "t": 27.333,
+   "len": 0.5
+  },
+  {
+   "kind": "tap",
+   "t": 37.667,
+   "finger": 1,
+   "gain": 0.6
+  },
+  {
+   "kind": "tick",
+   "t": 37.6,
+   "gain": 0.7
+  },
+  {
+   "kind": "tick",
+   "t": 39.067,
+   "gain": 0.7
+  },
+  {
+   "kind": "tick",
+   "t": 40.533,
+   "gain": 0.7
+  },
+  {
+   "kind": "tick",
+   "t": 42.0,
+   "gain": 0.7
+  },
+  {
+   "kind": "tap",
+   "t": 43.667,
+   "finger": 3,
+   "gain": 0.8
+  },
+  {
+   "kind": "tick",
+   "t": 49.0
+  },
+  {
+   "kind": "tick",
+   "t": 51.6
+  },
+  {
+   "kind": "tick",
+   "t": 54.0
+  },
+  {
+   "kind": "whoosh",
+   "t": 56.867,
+   "len": 0.5,
+   "rising": false,
+   "gain": 0.8
+  },
+  {
+   "kind": "thud",
+   "t": 58.667
+  },
+  {
+   "kind": "tick",
+   "t": 65.2
+  },
+  {
+   "kind": "tap",
+   "t": 69.2,
+   "finger": 5,
+   "gain": 0.8
+  },
+  {
+   "kind": "whoosh",
+   "t": 69.2,
+   "len": 0.4,
+   "gain": 0.6
+  },
+  {
+   "kind": "tap",
+   "t": 69.467,
+   "finger": 6,
+   "gain": 0.45,
+   "pan": -0.5
+  },
+  {
+   "kind": "tap",
+   "t": 70.333,
+   "finger": 7,
+   "gain": 0.45,
+   "pan": -0.5
+  },
+  {
+   "kind": "tap",
+   "t": 72.4,
+   "finger": 8,
+   "gain": 0.45,
+   "pan": -0.5
+  },
+  {
+   "kind": "tap",
+   "t": 73.733,
+   "finger": 9,
+   "gain": 0.45,
+   "pan": -0.5
+  },
+  {
+   "kind": "tick",
+   "t": 78.867
+  },
+  {
+   "kind": "tick",
+   "t": 81.333
+  },
+  {
+   "kind": "tick",
+   "t": 83.733
+  },
+  {
+   "kind": "tap",
+   "t": 86.333,
+   "finger": 2,
+   "gain": 0.7
+  },
+  {
+   "kind": "tap",
+   "t": 89.133,
+   "finger": 0,
+   "gain": 0.45,
+   "pan": -0.8
+  },
+  {
+   "kind": "tap",
+   "t": 89.2,
+   "finger": 1,
+   "gain": 0.45,
+   "pan": -0.62
+  },
+  {
+   "kind": "tap",
+   "t": 89.267,
+   "finger": 2,
+   "gain": 0.45,
+   "pan": -0.44
+  },
+  {
+   "kind": "tap",
+   "t": 89.333,
+   "finger": 3,
+   "gain": 0.45,
+   "pan": -0.26
+  },
+  {
+   "kind": "tap",
+   "t": 89.4,
+   "finger": 4,
+   "gain": 0.45,
+   "pan": -0.08
+  },
+  {
+   "kind": "tap",
+   "t": 89.467,
+   "finger": 5,
+   "gain": 0.45,
+   "pan": 0.1
+  },
+  {
+   "kind": "tap",
+   "t": 89.533,
+   "finger": 6,
+   "gain": 0.45,
+   "pan": 0.28
+  },
+  {
+   "kind": "tap",
+   "t": 89.6,
+   "finger": 7,
+   "gain": 0.45,
+   "pan": 0.46
+  },
+  {
+   "kind": "tap",
+   "t": 89.667,
+   "finger": 8,
+   "gain": 0.45,
+   "pan": 0.64
+  },
+  {
+   "kind": "tap",
+   "t": 89.733,
+   "finger": 9,
+   "gain": 0.45,
+   "pan": 0.82
+  },
+  {
+   "kind": "thud",
+   "t": 90.267,
+   "gain": 0.9
+  },
+  {
+   "kind": "chime",
+   "t": 90.467,
+   "note": 84
+  },
+  {
+   "kind": "tick",
+   "t": 10.0,
+   "gain": 0.9
+  },
+  {
+   "kind": "tick",
+   "t": 13.067,
+   "gain": 0.9
+  },
+  {
+   "kind": "tick",
+   "t": 27.333,
+   "gain": 0.9
+  },
+  {
+   "kind": "tick",
+   "t": 56.867,
+   "gain": 0.9
+  },
+  {
+   "kind": "tick",
+   "t": 69.2,
+   "gain": 0.9
+  }
+ ]
+}

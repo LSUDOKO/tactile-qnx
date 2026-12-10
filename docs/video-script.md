@@ -1,34 +1,42 @@
-# Demo video script (2:50)
+# Demo film: shot list (1:35)
 
-The Devpost rules ask for a public YouTube video under 3 minutes, with no
-copyrighted music. Record at 1920x1080. Use a terminal font of at least 18 pt.
+The submission video is a 95-second film with no narration: on-screen lines,
+music and placed sounds. The Devpost rules ask for a public video under
+3 minutes with no copyrighted music; the soundtrack is synthesised by
+[`docs/film/make_audio.py`](film/make_audio.py) from nothing but sine waves and noise.
 
-Screen layout for most shots: a VNC viewer showing the QNX display
-(`vncviewer localhost:5900`) on the left two thirds, a host terminal on the
-right third. There is no QEMU window: the QNX guest draws on Screen's virtual
-display and QNX's VNC server shows it.
+Everything that looks like a product in the film is a recording of the real
+thing: the QNX display captured over VNC with `host/vncrec.py`, and host
+terminal sessions recorded with `vhs`. The only drawn elements are the lines
+of type, the logo, the coloured finger dots and the architecture diagram.
 
-| Time | Shot | Voice-over |
-|---|---|---|
-| 0:00–0:12 | The QNX display in the VNC viewer, `fingerpaint` running. On the host: `host/gesture.py pinch`; two coloured trails close in. | "This is QNX 8.0 running in QEMU, and that's a two-finger pinch. Out of the box, a QNX virtual machine can't do this." |
-| 0:12–0:30 | Title card: "Tactile — a virtio multitouch driver for QNX 8.0". Then the architecture diagram (`docs/img/architecture.png`). | "QNX runs the touchscreens in cars, hospitals and factories. Teams build those screens in virtual machines first, but QNX guests have no driver for virtio touch input. Tactile is that driver: a Touch DDK driver that takes QEMU's virtio multitouch device into mtouch and Screen." |
-| 0:30–0:50 | Guest shell: `slay tactile-guard mtouch; tactile-probe -n 5`, then `host/gesture.py tap` on the host; frames print. Afterwards `start-tactile.sh`. | "First, the device. tactile-probe finds the virtio-input PCI device, maps its registers, sets up a DMA ring, and prints frames: eleven slots, a 32768-wide surface." |
-| 0:50–1:15 | `start-tactile.sh`, then `fingerpaint`. Host terminal: `host/gesture.py fingers --count 10`, then `pinch`, `rotate`. Coloured trails appear. | "Now the real thing. mtouch loads libmtouch-virtio.so, and any Screen app gets multitouch. Here are ten fingers at once, a pinch, a rotation, scripted from the host over QEMU's QMP socket." |
-| 1:15–1:40 | Code close-up: `recv_thread()` with `InterruptAttachEvent` and `MsgReceivePulse`. Then `cat /dev/tactile/stats`. | "Inside, it's written the QNX way. The interrupt arrives as a pulse on a channel, the kernel keeps the line masked until we're done, and the thread runs at a fixed real-time priority. The driver also publishes its own statistics, including a latency histogram measured with ClockCycles." |
-| 1:40–2:00 | Host: `tests/qnx/latency-report.sh`; show its idle and loaded numbers side by side (measured here: mean 58 µs idle, 64 µs with both CPUs 99% busy). | "Load every CPU with busy loops below the driver's priority. Touch still goes straight through: the histogram barely moves. That's what a real-time scheduler buys you." |
-| 2:00–2:15 | `slay tactile-guard mtouch; start-tactile.sh fault`, then circles from the host; the driver crashes; `fingerpaint` stays up; `tail /tmp/tactile-guard.log` shows the restart and its time. | "Drivers crash. Here we make it crash on purpose every 300 frames. On a microkernel that's one process: Screen and the app keep running, tactile-guard restarts mtouch, and logs the recovery time in milliseconds." |
-| 2:15–2:27 | Split screen: an AI agent's chat on the left, the VNC viewer on the right. The agent calls `screenshot`, then `swipe`; a line appears in `fingerpaint`. | "And because the input is real, an AI agent can use it. Through an MCP server the agent sees the screen and touches it, the same way a finger does." |
-| 2:27–2:40 | Terminal: `make test`, `make e2e` passing; GitHub Actions green. | "Every part that isn't a QNX call is tested on every push, including an end-to-end test where QEMU's real touch device feeds our parser in a guest." |
-| 2:40–2:50 | Repo URL, "Apache-2.0", codelab link. | "Tactile is open source under Apache 2.0, with a step-by-step codelab. Link below." |
+The idea: the film is edited by fingers. A tap cuts, a pinch dives into the
+next shot, a swipe carries the frame away, ten fingers gather into the logo.
 
-## Checklist before recording
+| Time | Shot | Real footage | Line on screen |
+|---|---|---|---|
+| 0:00 | A mouse pointer alone on a dark ground; one finger taps | none | "QNX 8.0 in a virtual machine has no touchscreen driver." |
+| 0:04 | Ten fingers land and draw on the QNX display | `fingerpaint` on QNX 8.0, `gesture.py fingers --count 10` | "Now it has ten fingers." |
+| 0:10 | The logo draws itself from two finger trails | none | "a virtio multitouch driver for QNX 8.0" |
+| 0:13 | Pinch, rotation, then the whole drawing built gesture by gesture | `gesture.py pinch`, `rotate`, then a circle, a three-finger swipe, a pinch, a rotation and a four-finger swipe | none |
+| 0:27 | The camera follows one touch through the architecture | the Excalidraw diagram | none |
+| 0:38 | What else it does | none | "It measures its own latency. It repairs itself after a device reset. It records a session and replays it. It speaks virtio-pci and virtio-mmio." |
+| 0:44 | The gesture check passes | `tests/qnx/verify-gestures.sh` | "Every finger arrives. Every finger lifts." |
+| 0:49 | Latency idle, then with both CPUs busy | `tests/qnx/latency-report.sh` | "The driver times itself." "Now both CPUs are 98% busy." |
+| 0:57 | The driver is made to crash every 300 frames while the app keeps drawing | `start-tactile.sh fault`, `fingerpaint`, `/tmp/tactile-guard.log` | "Now crash the driver." "The app keeps drawing." "Touch is back within 12 milliseconds." |
+| 1:09 | An AI agent takes a screenshot, swipes, pinches and draws a star | `host/tactile_mcp.py` driven over MCP | "An AI agent sees the screen and touches it." |
+| 1:19 | Build, boot, driver log | `make` with `qcc`, the QNX boot console, `slog2info` | "Built with the QNX SDK. Booted on QNX 8.0. Loaded by QNX's own touch service." |
+| 1:26 | | none | "Six bugs the manuals never mentioned. Found on real QNX. Fixed." |
+| 1:30 | Ten finger dots gather into the logo | none | the repository address |
 
-- [ ] `make`, `host/make-image.sh`, `host/run-qemu.sh`: guest up, `tests/qnx/verify-gestures.sh` passes.
-- [ ] A VNC viewer is installed and shows the QNX display at `localhost:5900`.
-- [ ] `fingerpaint` is running in the guest and shows in the VNC viewer.
-- [ ] `gesture.py` reaches the QMP socket (`--qmp /tmp/tactile-qmp.sock`).
-- [ ] Save the terminal output of each step to `docs/evidence/` as well.
-- [ ] Adjust the voice-over to the numbers you actually measured (recovery
-      time, latency histogram under load); do not say more than the logs show.
-- [ ] No music, or only music you have the rights to.
-- [ ] Under 3:00 after editing; upload as public or unlisted on YouTube.
+## Recording the footage again
+
+```sh
+host/make-image.sh ~/qnx-image          # in the SDP environment
+host/run-qemu.sh ~/qnx-image/output     # on the host
+host/vncrec.py localhost:5900 clip.mp4 --seconds 8 &   # records the QNX display
+host/gesture.py pinch
+```
+
+Terminal clips are `vhs` tapes that run the real commands; the terminal
+screenshots in the README are the same output rendered with `freeze`.
