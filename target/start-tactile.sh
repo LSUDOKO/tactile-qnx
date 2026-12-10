@@ -19,7 +19,8 @@ if [ "$1" = "fault" ]; then
     echo "fault demo: driver will crash every 300 frames; watch $LOG"
 fi
 
-tactile-guard -w /dev/tactile/stats -l $LOG -- mtouch -r -c $CONF &
+# -d: mtouch puts itself in the background, so the guard follows the stats path
+tactile-guard -d -w /dev/tactile/stats -l $LOG -- mtouch -r -c $CONF > /dev/null 2>&1 &
 echo "tactile: mtouch started under tactile-guard (pid $!)"
 sleep 1
 cat /dev/tactile/stats 2>/dev/null || echo "tactile: /dev/tactile/stats not up yet; see $LOG and slog2info"

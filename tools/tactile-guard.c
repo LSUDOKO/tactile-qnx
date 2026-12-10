@@ -2,7 +2,7 @@
  * tactile-guard: keep a driver process running and measure how fast touch
  * comes back after it dies.
  *
- *   tactile-guard [-n restarts] [-w path] [-l logfile] -- command [args...]
+ *   tactile-guard [-n restarts] [-w path] [-l logfile] [-d] -- command [args...]
  *
  * It starts the command, and whenever it exits or crashes, starts it again.
  * With -w, it times each recovery from the moment the old process died to
@@ -10,6 +10,11 @@
  * which the driver registers only after mtouch_driver_attach() succeeded.
  * On QNX a dead process's resource manager paths vanish with it, so the path
  * reappearing means the new driver is serving touch.
+ *
+ * -d is for a command that puts itself in the background, as mtouch does on
+ * QNX 8.0 (its launcher returns at once with status 0). The guard then
+ * ignores that return and takes the command to be running for as long as
+ * the -w path exists, checking every millisecond.
  *
  * This is the microkernel demo: the touch driver runs in its own process,
  * so a crash in it takes down nothing else (Screen and apps keep running),
@@ -67,6 +72,58 @@ static void describe(int status, char *buf, size_t len)
         snprintf(buf, len, "exited with status %d", WEXITSTATUS(status));
 }
 
+/* Block until path is gone: the process that registered it has died. */
+static void wait_gone(const char *path)
+{
+    struct stat st;
+    struct timespec tick = { 0, 1000000 };  /* 1 ms */
+
+    while (stat(path, &st) == 0)
+        nanosleep(&tick, NULL);
+}
+
+/* -d: supervise a self-daemonising command through the path it registers. */
+static int guard_daemon(char **cmd, const char *watch, long max_restarts, FILE *log)
+{
+    double sum = 0, worst = 0, since = now_ms();
+    long restarts = 0, timed = 0;
+
+    for (;;) {
+        int status;
+        pid_t pid = launch(cmd);
+        double ms;
+
+        while (waitpid(pid, &status, 0) == -1 && errno == EINTR)
+            ;                               /* the launcher; the daemon lives on */
+        ms = wait_path(watch, since, 10000);
+        if (ms < 0) {
+            fprintf(log, "guard: %s did not appear within 10 s; giving up\n", watch);
+            return 1;
+        }
+        if (restarts == 0) {
+            fprintf(log, "guard: started %s; %s present after %.1f ms\n", cmd[0], watch, ms);
+        } else {
+            timed++;
+            sum += ms;
+            if (ms > worst)
+                worst = ms;
+            fprintf(log, "guard: touch back after %.1f ms (%s present)\n", ms, watch);
+        }
+        wait_gone(watch);
+        since = now_ms();
+        if (max_restarts >= 0 && restarts >= max_restarts) {
+            fprintf(log, "guard: %s is gone; restart limit reached\n", watch);
+            break;
+        }
+        restarts++;
+        fprintf(log, "guard: %s is gone, the driver process died; restart %ld\n", watch, restarts);
+    }
+    if (timed)
+        fprintf(log, "guard: %ld restarts, recovery mean %.1f ms, worst %.1f ms\n",
+                restarts, sum / timed, worst);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *watch = NULL, *logpath = NULL;
@@ -74,15 +131,16 @@ int main(int argc, char **argv)
     double sum = 0, worst = 0;
     long restarts = 0, timed = 0;
     FILE *log = stdout;
-    int opt;
+    int opt, daemon_mode = 0;
 
-    while ((opt = getopt(argc, argv, "n:w:l:")) != -1) {
+    while ((opt = getopt(argc, argv, "n:w:l:d")) != -1) {
         switch (opt) {
         case 'n': max_restarts = strtol(optarg, NULL, 0); break;
         case 'w': watch = optarg; break;
         case 'l': logpath = optarg; break;
+        case 'd': daemon_mode = 1; break;
         default:
-            fprintf(stderr, "usage: %s [-n restarts] [-w path] [-l log] -- command [args]\n", argv[0]);
+            fprintf(stderr, "usage: %s [-n restarts] [-w path] [-l log] [-d] -- command [args]\n", argv[0]);
             return 2;
         }
     }
@@ -96,6 +154,13 @@ int main(int argc, char **argv)
     }
     setvbuf(log, NULL, _IOLBF, 0);
     signal(SIGPIPE, SIG_IGN);
+    if (daemon_mode) {
+        if (!watch) {
+            fprintf(stderr, "tactile-guard: -d needs -w path\n");
+            return 2;
+        }
+        return guard_daemon(argv + optind, watch, max_restarts, log);
+    }
 
     pid_t pid = launch(argv + optind);
     fprintf(log, "guard: started %s as pid %d\n", argv[optind], (int)pid);
