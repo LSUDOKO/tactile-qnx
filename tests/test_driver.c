@@ -72,7 +72,7 @@ void SIGEV_MAKE_UPDATEABLE(struct sigevent *e) {}
 
 /* slogger2: keep the last message; slog2_fail makes it refuse, like a denied policy */
 static char last_log[256];
-static int last_sev, slog2_fail, registered_verbosity = -1;
+static int last_sev, slog2_fail, host_default, registered_verbosity = -1;
 int slog2_register(slog2_buffer_set_config_t *c, slog2_buffer_t *h, uint32_t flags)
 {
     registered_verbosity = c->verbosity_level;
@@ -83,7 +83,7 @@ int slog2_register(slog2_buffer_set_config_t *c, slog2_buffer_t *h, uint32_t fla
 int slog2f(slog2_buffer_t b, uint16_t code, uint8_t sev, const char *fmt, ...)
 {
     va_list ap;
-    if (slog2_fail)
+    if (slog2_fail || (!b && !host_default))    /* NULL needs a process default buffer */
         return -1;
     va_start(ap, fmt);
     vsnprintf(last_log, sizeof(last_log), fmt, ap);
@@ -270,6 +270,12 @@ int main(void)
     struct tdev *td;
 
     /* no device at index 1: init fails cleanly */
+    /* mtouch has its own slogger2 buffer: use it, do not register a second set */
+    host_default = 1;
+    tactile_log(SLOG2_INFO, "hello %d", 1);
+    assert(!strcmp(last_log, "tactile: hello 1") && registered_verbosity == -1);
+    host_default = 0;           /* from here on: no default buffer, so our own set */
+
     assert(mtouch_driver_init("index=1,stats=none") == NULL);
     assert(strstr(last_log, "no virtio-input device #1") && last_sev == SLOG2_ERROR);
     assert(registered_verbosity == SLOG2_INFO);
@@ -381,7 +387,10 @@ int main(void)
     /* event-rate limit: moves inside the interval are merged, touch and release never */
     td = mtouch_driver_init("stats=none,rate_us=1000");
     assert(td && td->st.min_interval_us == 1000);
-    assert(got_funcs.set_event_rate(td, 200000) == 0);  /* mtouch asks for 200 ms */
+    assert(got_funcs.set_event_rate(td, 5000) == 0 && td->st.min_interval_us == 5000);
+    /* a handle that is not ours (the docs do not pin it down): the newest device is used */
+    assert(got_funcs.set_event_rate(&got_params, 200000) == 0);     /* mtouch asks for 200 ms */
+    assert(td->st.min_interval_us == 200000);
     touch(&td->q, 0, 1, 100, 100);
     syn(&td->q);
     for (int i = 1; i <= 5; i++) {

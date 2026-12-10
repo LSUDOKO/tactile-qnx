@@ -52,7 +52,10 @@
 
 #define TRACE_FRAME (_NTO_TRACE_USERFIRST + 100)
 
+#define TDEV_MAGIC  0x74616374u     /* "tact" */
+
 struct tdev {
+    uint32_t         magic;         /* first field: see set_event_rate() */
     struct vpci      pci;
     struct virtq     q;
     struct vi_parser parser;
@@ -76,6 +79,7 @@ struct tdev {
 };
 
 static uint64_t cps;    /* ClockCycles() per second */
+static struct tdev *g_last;     /* the most recently started device */
 
 static uint64_t cycles_to_ns(uint64_t c)
 {
@@ -230,9 +234,19 @@ static int too_soon(struct tdev *td)
     return interval && cycles_to_ns(ClockCycles() - td->last_deliver) < interval;
 }
 
+/*
+ * The docs call dev "the handle to the device driver". We take that to be
+ * the pointer mtouch_driver_init() returned, and check the magic number in
+ * case it is some other handle; then the newest device is used.
+ */
 static int set_event_rate(void *dev, uint32_t min_event_interval_us)
 {
     struct tdev *td = dev;
+
+    if (!td || td->magic != TDEV_MAGIC)
+        td = g_last;
+    if (!td)
+        return -1;
 
     __atomic_store_n(&td->min_interval_ns, (uint64_t)min_event_interval_us * 1000u, __ATOMIC_RELAXED);
     td->st.min_interval_us = min_event_interval_us;
@@ -466,6 +480,7 @@ void *mtouch_driver_init(const char *options)
     cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
     if (!(td = calloc(1, sizeof(*td))))
         return NULL;
+    td->magic = TDEV_MAGIC;
     td->chid = td->coid = -1;
     td->prio = 21;
     snprintf(td->stats_path, sizeof(td->stats_path), "/dev/tactile/stats");
@@ -530,6 +545,7 @@ void *mtouch_driver_init(const char *options)
         goto fail;
     pthread_setname_np(td->thread, "tactile-rx");
 
+    g_last = td;
     td->st.start_ns = cycles_to_ns(ClockCycles() - t_start);
     tactile_log(SLOG2_INFO, "'%s' ready: %u slots, %ux%u, irq %d, started in %llu us",
                 td->st.name, td->st.nslots, td->st.width, td->st.height, td->pci.irq,
@@ -547,6 +563,8 @@ void mtouch_driver_fini(void *dev)
 
     if (!td)
         return;
+    if (g_last == td)
+        g_last = NULL;
     MsgSendPulse(td->coid, -1, PULSE_STOP, 0);
     pthread_join(td->thread, NULL);
     if (td->iid != -1)
