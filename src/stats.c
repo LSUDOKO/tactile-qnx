@@ -1,0 +1,116 @@
+#include "stats.h"
+
+#include <errno.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/iofunc.h>
+#include <sys/dispatch.h>
+
+static struct tactile_stats *g_stats;
+
+void stats_latency(struct tactile_stats *s, uint64_t ns)
+{
+    uint64_t us = ns / 1000;
+    int b = 0;
+
+    while (us > 1 && b < LAT_BUCKETS - 1) {
+        us >>= 1;
+        b++;
+    }
+    s->lat[b]++;
+    s->lat_sum_ns += ns;
+    if (ns > s->lat_max_ns)
+        s->lat_max_ns = ns;
+}
+
+int stats_render(const struct tactile_stats *s, char *buf, int len)
+{
+    int n = snprintf(buf, len,
+        "device      %s\n"
+        "slots       %u\n"
+        "surface     %u x %u\n"
+        "irq         %d%s\n"
+        "interrupts  %llu\n"
+        "polls       %llu\n"
+        "events      %llu\n"
+        "frames      %llu\n"
+        "ignored     %llu\n"
+        "max_down    %u\n"
+        "start_us    %llu\n"
+        "latency_us  mean %.1f max %.1f  (pulse received -> mtouch_driver_process_packet() done)\n",
+        s->name, s->nslots, s->width, s->height,
+        s->irq, s->irq < 0 ? " (polling)" : "",
+        (unsigned long long)s->irqs, (unsigned long long)s->polls,
+        (unsigned long long)s->events, (unsigned long long)s->frames,
+        (unsigned long long)s->ignored, s->max_down,
+        (unsigned long long)(s->start_ns / 1000),
+        s->frames ? s->lat_sum_ns / 1000.0 / s->frames : 0.0,
+        s->lat_max_ns / 1000.0);
+    for (int b = 0; b < LAT_BUCKETS && n < len; b++)
+        if (s->lat[b])
+            n += snprintf(buf + n, len - n, "  < %6u us  %llu\n",
+                          2u << b, (unsigned long long)s->lat[b]);
+    return n;
+}
+
+static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
+{
+    char buf[2048];
+    int status, n;
+    size_t nbytes;
+
+    if ((status = iofunc_read_verify(ctp, msg, ocb, NULL)) != EOK)
+        return status;
+    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
+        return ENOSYS;
+    n = stats_render(g_stats, buf, sizeof(buf));
+    if (n > (int)sizeof(buf) - 1)
+        n = sizeof(buf) - 1;
+    if (ocb->offset >= n) {
+        MsgReply(ctp->rcvid, 0, NULL, 0);
+        return _RESMGR_NOREPLY;
+    }
+    nbytes = (size_t)(n - ocb->offset);
+    if (nbytes > msg->i.nbytes)
+        nbytes = msg->i.nbytes;
+    MsgReply(ctp->rcvid, nbytes, buf + ocb->offset, nbytes);  /* buf is on our stack: reply now */
+    ocb->offset += nbytes;
+    return _RESMGR_NOREPLY;
+}
+
+static void *serve(void *arg)
+{
+    dispatch_t *dpp = arg;
+    dispatch_context_t *ctp = dispatch_context_alloc(dpp);
+
+    while (ctp && (ctp = dispatch_block(ctp)) != NULL)
+        dispatch_handler(ctp);
+    return NULL;
+}
+
+int stats_serve(struct tactile_stats *s, const char *path)
+{
+    static resmgr_connect_funcs_t cfuncs;
+    static resmgr_io_funcs_t iofuncs;
+    static iofunc_attr_t attr;
+    dispatch_t *dpp;
+    pthread_t tid;
+
+    g_stats = s;
+    if ((dpp = dispatch_create()) == NULL)
+        return -1;
+    iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &cfuncs, _RESMGR_IO_NFUNCS, &iofuncs);
+    iofuncs.read = io_read;
+    iofunc_attr_init(&attr, S_IFREG | 0444, NULL, NULL);
+    if (resmgr_attach(dpp, NULL, path, _FTYPE_ANY, 0, &cfuncs, &iofuncs, &attr) == -1) {
+        fprintf(stderr, "tactile: resmgr_attach(%s): %s\n", path, strerror(errno));
+        dispatch_destroy(dpp);
+        return -1;
+    }
+    if (pthread_create(&tid, NULL, serve, dpp) != EOK)
+        return -1;
+    pthread_setname_np(tid, "tactile-stats");
+    pthread_detach(tid);
+    return 0;
+}
