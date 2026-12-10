@@ -154,9 +154,18 @@ GESTURES = {
 # Each frame lists the fingers that are down, slot -> [x, y]. A finger that
 # appears is put down, one that stays is moved, one that is gone is lifted.
 
-def from_script(doc):
-    """Script frames -> (action, slot, x, y) frames. Lifts whatever is left at the end."""
-    frames, down = [], {}
+# An optional "times" list gives each frame's time in milliseconds from the
+# start, as tactile-verify -o records it; playback then keeps the original
+# rhythm instead of a fixed interval.
+
+def from_script(doc, timed=False):
+    """Script frames -> (action, slot, x, y) frames. Lifts whatever is left at the end.
+    With timed=True, also returns the pause after each frame in seconds (or None)."""
+    frames, down, at = [], {}, []
+    times = doc.get("times")
+    if times is not None and (len(times) != len(doc["frames"]) or
+                              any(b < a for a, b in zip(times, times[1:]))):
+        raise ValueError("times must have one rising entry per frame")
     for n, entry in enumerate(list(doc["frames"]) + [{}]):
         now = {}
         for key, pos in entry.items():
@@ -168,8 +177,14 @@ def from_script(doc):
         frame += [("move" if s in down else "begin", s, x, y) for s, (x, y) in sorted(now.items())]
         if frame:
             frames.append(frame)
+            at.append(times[min(n, len(times) - 1)] if times else 0)
         down = now
-    return frames
+    if not timed:
+        return frames
+    if not times:
+        return frames, None
+    step = float(doc.get("interval", 0.016))
+    return frames, [min(5.0, (b - a) / 1000) for a, b in zip(at, at[1:])] + [step]
 
 
 def to_script(frames, interval=0.016):
@@ -228,13 +243,14 @@ class QMP:
             # anything else is an asynchronous event: skip it
 
     def play(self, frames, interval=0.016, device=None):
+        """interval: seconds after every frame, or a list with one pause per frame."""
         ids = {}
-        for frame in frames:
+        for n, frame in enumerate(frames):
             args = {"events": encode(frame, ids)}
             if device:
                 args["device"] = device
             self.cmd("input-send-event", **args)
-            time.sleep(interval)
+            time.sleep(interval[n] if isinstance(interval, list) else interval)
         return len(frames)
 
 
@@ -296,6 +312,17 @@ def unit():
             for ea, eb in zip(fa, fb):          # positions survive to within one device unit
                 if ea[0] != "end":              # (a lift sends no position)
                     assert abs(to_abs(ea[2]) - to_abs(eb[2])) <= 1 and abs(to_abs(ea[3]) - to_abs(eb[3])) <= 1
+    # recorded timing: the pause after each kept frame, long gaps capped at 5 s
+    f, pauses = from_script({"frames": [{"0": [0.1, 0.1]}, {"0": [0.2, 0.1]}, {}, {"0": [0.5, 0.5]}],
+                             "times": [0, 20, 50, 9000]}, timed=True)
+    assert len(f) == 5 and pauses == [0.02, 0.03, 5.0, 0.0, 0.016]
+    assert from_script({"frames": [{"0": [0, 0]}]}, timed=True)[1] is None
+    for bad in ([0], [5, 1]):
+        try:
+            from_script({"frames": [{"0": [0, 0]}, {}], "times": bad})
+            raise AssertionError("bad times accepted")
+        except ValueError:
+            pass
     for name in sorted(os.listdir(SCRIPTS)):        # the shipped examples are valid
         with open(os.path.join(SCRIPTS, name)) as fh:
             assert from_script(json.load(fh)), name
@@ -367,15 +394,15 @@ def main():
     if a.play:
         with open(a.play) as fh:
             doc = json.load(fh)
-        frames, name = from_script(doc), os.path.basename(a.play)
-        a.interval = doc.get("interval", a.interval)
+        (frames, pauses), name = from_script(doc, timed=True), os.path.basename(a.play)
+        a.interval = pauses or doc.get("interval", a.interval)
     elif a.gesture:
         frames, name = GESTURES[a.gesture](a), a.gesture
     else:
         ap.error("name a gesture, or use --play / --unit / --self-test")
     if a.save:
         with open(a.save, "w") as fh:
-            json.dump(to_script(frames, a.interval), fh)
+            json.dump(to_script(frames, a.interval if isinstance(a.interval, float) else 0.016), fh)
         print(f"{name}: {len(frames)} frames written to {a.save}")
         return 0
     q = QMP(a.qmp)
