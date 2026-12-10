@@ -1,0 +1,21 @@
+#!/bin/sh
+# Start touch on a QNX 8.0 QEMU guest: mtouch with Tactile, supervised by
+# tactile-guard so a driver crash restarts it and the recovery time is logged.
+#
+#   start-tactile.sh            normal start
+#   start-tactile.sh fault      crash-recovery demo: the driver crashes every 300 frames
+#
+# Run after Screen is up. Files are expected where install.sh puts them.
+CONF=/etc/system/config/mtouch-tactile.conf
+LOG=/tmp/tactile-guard.log
+
+if [ "$1" = "fault" ]; then
+    sed 's/options = /options = fault=300,/' $CONF > /tmp/mtouch-tactile-fault.conf
+    CONF=/tmp/mtouch-tactile-fault.conf
+    echo "fault demo: driver will crash every 300 frames; watch $LOG"
+fi
+
+tactile-guard -w /dev/tactile/stats -l $LOG -- mtouch -r -c $CONF &
+echo "tactile: mtouch started under tactile-guard (pid $!)"
+sleep 1
+cat /dev/tactile/stats 2>/dev/null || echo "tactile: /dev/tactile/stats not up yet; see $LOG and slog2info"
