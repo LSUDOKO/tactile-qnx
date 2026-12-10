@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-checks:
+    name: unit tests and QNX type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (parser, virtqueue, driver glue, guard, gestures) with ASan/UBSan
+        run: make test
+      - name: Type-check the QNX sources against the header stand-ins
+        run: make check-qnx
+
+  qemu:
+    name: QEMU gestures and end-to-end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 cpio zstd
+      - name: Allow KVM and reading the host kernel
+        run: |
+          [ -e /dev/kvm ] && sudo chmod 666 /dev/kvm || true
+          sudo chmod a+r /boot/vmlinuz-* || true
+      - name: gesture.py self-test against QEMU's QMP
+        run: python3 host/gesture.py --self-test
+      - name: End-to-end, QEMU virtio-multitouch to a guest running src/vinput.c
+        run: |
+          set +e
+          python3 tests/e2e/run.py
+          rc=$?
+          if [ $rc -eq 77 ]; then echo "::warning::e2e skipped on this runner"; exit 0; fi
+          exit $rc
