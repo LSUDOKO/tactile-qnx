@@ -208,7 +208,7 @@ Driver isolation and recovery:
 
 1. [Improving the reliability of commodity operating systems](https://consensus.app/papers/details/w:cee96c57-fbda-4193-826e-3149f774399e/?utm_source=claude_desktop) (Swift et al., 2003, SOSP). Nooks: most OS crashes come from drivers, so isolate them.
 2. [Recovering device drivers](https://consensus.app/papers/details/w:7ff7157a-7ff1-4cb3-bb79-35c2daffc979/?utm_source=claude_desktop) (Swift et al., 2006, ACM TOCS). Restart a failed driver without the applications noticing.
-3. [Reorganizing UNIX for Reliability](https://consensus.app/papers/details/w:8882f647-a6a7-4e8a-a5b6-8aa97e6ae2b4/?utm_source=claude_desktop) (Herder et al., 2006). Drivers as user-mode processes on a microkernel.
+3. [Reorganizing UNIX for Reliability](https://consensus.app/papers/details/w:8882f647-a67a-4e8a-a5b6-8aa97e6ae2b4/?utm_source=claude_desktop) (Herder et al., 2006). Drivers as user-mode processes on a microkernel.
 4. [A Lightweight Method for Building Reliable Operating Systems Despite Unreliable Device Drivers](https://consensus.app/papers/details/w:c0d96a8f-9e2a-4134-b58f-d7c3e3b19313/?utm_source=claude_desktop) (technical report, 2006).
 5. [Fault isolation for device drivers](https://consensus.app/papers/details/w:baadd480-47cf-4302-a7f4-b0c4b998efad/?utm_source=claude_desktop) (Herder et al., 2009, DSN). Fault-injection campaigns against isolated drivers.
 6. [A Framework for Self-Healing Device Drivers](https://consensus.app/papers/details/w:f991e684-5fbc-457e-afce-b72f993e921f/?utm_source=claude_desktop) (Ishikawa et al., 2008).
