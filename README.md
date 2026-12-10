@@ -111,16 +111,20 @@ ls build/x86_64/          # libmtouch-virtio.so tactile-probe tactile-guard tact
    host/run-qemu.sh ~/qnx-image/output
    ```
 
-2. Copy the build and the `target/` files to the guest and install them:
+2. Copy the build and the `target/` files to the guest and install them.
+   `/system` is read-only on these images, so everything goes under
+   `/data/tactile`:
 
    ```sh
-   scp -P 2222 -r build/x86_64 target/* root@localhost:/tmp/tactile/
-   ssh -p 2222 root@localhost sh /tmp/tactile/install.sh /tmp/tactile
+   ssh -p 2222 root@localhost mkdir -p /data/tmp-tactile
+   scp -P 2222 -r build/x86_64 target/* root@localhost:/data/tmp-tactile/
+   ssh -p 2222 root@localhost sh /data/tmp-tactile/install.sh /data/tmp-tactile
    ```
 
 3. In the guest:
 
    ```sh
+   export PATH=/data/tactile/bin:$PATH
    tactile-probe -n 5          # device found, 11 slots, 32768 x 32768
    start-tactile.sh            # mtouch with Tactile, under tactile-guard
    fingerpaint &               # draw with several fingers
@@ -142,7 +146,7 @@ after.
 
 ### Driver options
 
-Set in the `options =` line of `mtouch-tactile.conf`, comma separated:
+Set in the `options =` line of `/data/tactile/etc/mtouch-tactile.conf`, comma separated:
 
 | Option | Default | Meaning |
 |---|---|---|
