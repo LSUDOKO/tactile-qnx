@@ -65,13 +65,18 @@ static uint64_t cycles_to_ns(uint64_t c)
 
 /* ---- Touch DDK callbacks: read one digit out of the frame (the "packet") ---- */
 
+/*
+ * The contact id is the slot index: unique among fingers that are down, stable
+ * for the life of a touch, and always below max_touchpoints. The evdev tracking
+ * id can grow without bound (any host may pick it), so it is only logged.
+ */
 static int get_contact_id(void *packet, uint8_t idx, uint32_t *id, void *arg)
 {
     struct vi_frame *f = packet;
     (void)arg;
     if (idx >= f->nslots)
         return -1;
-    *id = f->c[idx].id;
+    *id = idx;
     return 0;
 }
 
