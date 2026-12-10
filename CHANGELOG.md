@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+Added
+- `host/tactile_mcp.py`: a Model Context Protocol server. AI agents take a
+  screenshot of the guest and tap, swipe, pinch or play scripts through the
+  driver.
+- virtio-mmio transport, version 2 (`mmio=ADDR,irq=N`), for Arm `virt`
+  machines and QNX Hypervisor vdevs. `tactile-probe -m ADDR`.
+- Second end-to-end pass: the mmio transport and the virtqueue run against
+  QEMU's real device on `microvm`, with no kernel driver.
+- `tactile-verify -o`: record a touch session as a gesture script with its
+  timing; `gesture.py --play` replays the timing.
+- `tests/qnx/latency-report.sh`.
+
+Changed
+- The virtio-input config read is shared by both transports (`vi_cfg_read`).
+
 ## 0.3.0
 
 Added

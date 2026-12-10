@@ -80,7 +80,17 @@ These target the "Best Use of QNX-specific Technologies" prize.
   - Check: unit round trip, and QEMU accepts every script in `--self-test`.
 - [x] 7.8 `make dist`, `docs/reference.md`, `CHANGELOG.md`.
 
+## Phase 8: beyond the driver
+- [x] 8.1 MCP server for AI agents (`host/tactile_mcp.py`): screenshot and touch tools over QMP.
+  - Check: `--unit`, and `--self-test` drives every tool against a real QEMU, in CI.
+- [x] 8.2 virtio-mmio transport, version 2 (`src/virtio_mmio.c`, `src/osdep.h`).
+  - Check: `tests/e2e/mmio_init.c` runs it and `src/virtq.c` against QEMU's device on `microvm`, 6/6 gestures, in CI.
+  - [ ] Not yet run on QNX, on Arm, or on the QNX Hypervisor.
+- [x] 8.3 Session recording (`tactile-verify -o`) and timed replay (`gesture.py --play`).
+  - Check: `tests/test_record.py`.
+- [~] 8.4 `tests/qnx/latency-report.sh` (syntax-checked; needs a QNX guest).
+
 ## Stretch
 - [ ] Keyboard through `virtio-keyboard-pci`. Needs an io-hid registration API, which isn't documented for 8.0.
-- [ ] A QNX Hypervisor guest using the hypervisor's virtio-input vdev.
-- [ ] aarch64 build for the Raspberry Pi 5 / `qemu-virt` target.
+- [ ] Run the mmio transport in a QNX Hypervisor guest against the hypervisor's virtio-input vdev (code done in 8.2).
+- [ ] aarch64 build on the QEMU `virt` machine with the mmio transport (code done in 8.2).
