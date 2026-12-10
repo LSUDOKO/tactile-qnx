@@ -25,11 +25,11 @@ measure() {
     $SSH "uname -a; pidin info | grep -c '^Processor[0-9]' | sed 's/$/ CPUs/'"
     measure "idle"
     # the busy loops keep running after ssh returns, so they must not hold its output open
-    $SSH "PATH=/data/tactile/bin:\$PATH load.sh start > /dev/null 2>&1 < /dev/null"
+    $SSH "PATH=/system/tactile/bin:/data/tactile/bin:\$PATH load.sh start > /dev/null 2>&1 < /dev/null"
     sleep 2
     measure "every CPU busy at priority 10 (driver thread at 21)"
     echo "== top, while loaded"
     $SSH "top -b -i 1 | grep -E 'CPU states| sh ' | tr -d '\033' | sed 's/\[K//g'"
-    $SSH "PATH=/data/tactile/bin:\$PATH load.sh stop"
+    $SSH "PATH=/system/tactile/bin:/data/tactile/bin:\$PATH load.sh stop"
 } | tee "$out"
 echo "latency-report: saved to $out"
