@@ -1,8 +1,8 @@
 #!/bin/sh
 # Boot a QNX 8.0 x86_64 QEMU image with a virtio multitouch screen.
 #
-#   host/run-qemu.sh <image-dir>        image-dir holds ifs.bin and disk-qemu
-#                                       (the output/ folder of mkqnximage)
+#   host/run-qemu.sh <image-dir>        image-dir is mkqnximage's output/ folder
+#                                       (an IFS file and a disk image)
 #   host/run-qemu.sh --dry-run <dir>    print the QEMU command only
 #
 # Then, from another terminal:
@@ -22,8 +22,16 @@ set -eu
 dry=0
 if [ "${1:-}" = "--dry-run" ]; then dry=1; shift; fi
 dir=${1:?usage: run-qemu.sh [--dry-run] <image-dir>}
-ifs=$dir/ifs.bin
-disk=$dir/disk-qemu
+# mkqnximage names differ between releases: take the first match, or set
+# TACTILE_IFS / TACTILE_DISK to the exact files.
+first() { for f in "$@"; do [ -f "$f" ] && { echo "$f"; return; }; done; echo "$1"; }
+ifs=${TACTILE_IFS:-$(first "$dir/ifs.bin" "$dir"/*.ifs "$dir"/*ifs*)}
+disk=${TACTILE_DISK:-$(first "$dir/disk-qemu" "$dir"/disk-qemu* "$dir"/*.img "$dir"/*.qcow2 "$dir"/*.vmdk)}
+case "$disk" in
+*.qcow2) dfmt=qcow2 ;;
+*.vmdk) dfmt=vmdk ;;
+*) dfmt=raw ;;
+esac
 qmp=${TACTILE_QMP:-/tmp/tactile-qmp.sock}
 port=${TACTILE_SSH_PORT:-2222}
 gpu=${TACTILE_GPU:-virtio-vga-gl}
@@ -42,7 +50,7 @@ accel=tcg
 set -- qemu-system-x86_64 \
     -accel "$accel" -smp 2 -m 2G \
     -kernel "$ifs" \
-    -drive "file=$disk,format=raw,if=ide" \
+    -drive "file=$disk,format=$dfmt,if=ide" \
     -netdev "user,id=net0,hostfwd=tcp::$port-:22" -device virtio-net-pci,netdev=net0 \
     -device "$gpu" -display "$TACTILE_DISPLAY" \
     -device "virtio-multitouch-pci,addr=$slot,disable-legacy=on" \
