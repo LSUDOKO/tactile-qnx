@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
 """
-End-to-end check without QNX: QEMU virtio-multitouch-pci -> Linux guest ->
-Tactile's parser (src/vinput.c) -> serial console -> compared here with the
-gestures host/gesture.py sent over QMP.
+End-to-end checks without QNX. Both boot a Linux kernel in QEMU, play
+gestures over QMP with host/gesture.py, and compare what the guest reports on
+its serial console.
+
+1. virtio-pci: QEMU virtio-multitouch-pci -> Linux's virtio driver -> Tactile's
+   parser (src/vinput.c). Proves the parser against QEMU's real event stream.
+2. virtio-mmio: QEMU virtio-multitouch-device on the "microvm" machine ->
+   Tactile's own transport (src/virtio_mmio.c) and virtqueue (src/virtq.c),
+   with no kernel driver. Proves the transport and the queue against QEMU's
+   real device (tests/e2e/mmio_init.c).
 
     python3 tests/e2e/run.py            # uses /boot/vmlinuz-linux and its virtio_input.ko
 
@@ -51,13 +58,12 @@ def kernel_and_module():
     return kernel, None
 
 
-def build_initramfs(work, module):
-    root = os.path.join(work, "root")
+def build_initramfs(work, name, module, sources, flags=()):
+    root = os.path.join(work, name)
     for d in ("dev", "proc", "sys"):
         os.makedirs(os.path.join(root, d), exist_ok=True)
-    subprocess.run(["cc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", "-std=gnu11",
-                    "-o", os.path.join(root, "init"),
-                    os.path.join(ROOT, "tests/e2e/guest_init.c"), os.path.join(ROOT, "src/vinput.c")],
+    subprocess.run(["cc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", "-std=gnu11", *flags,
+                    "-o", os.path.join(root, "init")] + [os.path.join(ROOT, f) for f in sources],
                    check=True)
     ko = os.path.join(root, "virtio_input.ko")
     if not module:
@@ -68,7 +74,7 @@ def build_initramfs(work, module):
         subprocess.run(f"xz -dc '{module}' > '{ko}'", shell=True, check=True)
     else:
         shutil.copy(module, ko)
-    image = os.path.join(work, "initramfs.cpio")
+    image = os.path.join(work, name + ".cpio")
     files = subprocess.run(["find", "."], cwd=root, capture_output=True, text=True).stdout
     with open(image, "wb") as f:
         subprocess.run(["cpio", "-o", "-H", "newc", "--quiet"], cwd=root, input=files.encode(),
@@ -118,23 +124,9 @@ def scenarios():
     ]
 
 
-def main():
-    qemu = shutil.which("qemu-system-x86_64")
-    kernel, module = kernel_and_module()
-    if not (qemu and kernel and module is not None and shutil.which("cpio")):
-        print("e2e: skipped (needs qemu-system-x86_64, a Linux kernel and its virtio_input module)")
-        return SKIP
-    work = tempfile.mkdtemp(prefix="tactile-e2e-")
-    sock = os.path.join(work, "qmp.sock")
-    image = build_initramfs(work, module)
-    accel = "kvm" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "tcg"
-    proc = subprocess.Popen(
-        [qemu, "-machine", f"q35,accel={accel}", "-cpu", "max", "-m", "256", "-display", "none",
-         "-kernel", kernel, "-initrd", image,
-         "-append", "console=ttyS0 quiet loglevel=1 rdinit=/init panic=-1",
-         "-device", "virtio-multitouch-pci", "-serial", "stdio", "-no-reboot",
-         "-qmp", f"unix:{sock},server=on,wait=off"],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+def run_guest(label, cmd, sock, accel):
+    """Boot one guest, play every scenario, return the number of failures."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     lines = queue.Queue()
     threading.Thread(target=lambda: [lines.put(l.strip()) for l in proc.stdout], daemon=True).start()
 
@@ -152,16 +144,18 @@ def main():
         while True:
             line = next_line(max(0.1, deadline - time.monotonic()))
             if line is None or time.monotonic() > deadline:
-                print(f"e2e: guest not ready after {boot_s:.0f} s (accel={accel}); last console lines:")
+                print(f"e2e[{label}]: guest not ready after {boot_s:.0f} s (accel={accel}); last console lines:")
                 for l in console[-25:]:
                     print("  |", l)
                 return 1
             console.append(line)
             if line.startswith("TACTILE-FAIL"):
-                print("e2e:", line)
+                print(f"e2e[{label}]:", line)
+                for l in console[-8:-1]:
+                    print("  |", l)
                 return 1
             if line.startswith("TACTILE-READY"):
-                print("e2e: guest", line[len("TACTILE-READY "):], f"(accel={accel})")
+                print(f"e2e[{label}]: guest", line[len("TACTILE-READY "):], f"(accel={accel})")
                 break
         q = gesture.QMP(sock)
         for name, frames, check in scenarios():
@@ -178,11 +172,49 @@ def main():
             failures += not ok
             print(f"  {'PASS' if ok else 'FAIL'}  {name:15s} sent {len(frames):3d} frames, "
                   f"guest parsed {len(got):3d}, max fingers {max((d for d, _ in got), default=0)}")
-        print("e2e:", "all scenarios passed" if not failures else f"{failures} scenario(s) failed")
-        return 1 if failures else 0
+        return failures
     finally:
         proc.kill()
         proc.wait()
+
+
+def main():
+    qemu = shutil.which("qemu-system-x86_64")
+    kernel, module = kernel_and_module()
+    if not (qemu and kernel and module is not None and shutil.which("cpio")):
+        print("e2e: skipped (needs qemu-system-x86_64, a Linux kernel and its virtio_input module)")
+        return SKIP
+    work = tempfile.mkdtemp(prefix="tactile-e2e-")
+    accel = "kvm" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "tcg"
+    common = [qemu, "-cpu", "max", "-m", "256", "-display", "none", "-kernel", kernel,
+              "-append", "console=ttyS0 quiet loglevel=1 rdinit=/init panic=-1",
+              "-serial", "stdio", "-no-reboot"]
+    try:
+        sock = os.path.join(work, "pci.sock")
+        image = build_initramfs(work, "pci", module, ["tests/e2e/guest_init.c", "src/vinput.c"])
+        failures = run_guest("virtio-pci", common + [
+            "-machine", f"q35,accel={accel}", "-initrd", image, "-device", "virtio-multitouch-pci",
+            "-qmp", f"unix:{sock},server=on,wait=off"], sock, accel)
+
+        machines = subprocess.run([qemu, "-machine", "help"], capture_output=True, text=True).stdout
+        if os.environ.get("TACTILE_E2E_MMIO") == "0" or "microvm" not in machines:
+            print("e2e[virtio-mmio]: skipped (this QEMU has no microvm machine)")
+        else:
+            # acpi=off and auto-kernel-cmdline=off: the kernel never learns the device
+            # exists, so Tactile's transport is its only driver. force-legacy=false
+            # gives a virtio-mmio version 2 device.
+            sock = os.path.join(work, "mmio.sock")
+            image = build_initramfs(work, "mmio", "", ["tests/e2e/mmio_init.c", "src/virtio_mmio.c",
+                                                       "src/virtq.c", "src/vinput.c"],
+                                    ["-I" + os.path.join(ROOT, "tests/qnx-shim")])
+            failures += run_guest("virtio-mmio", common + [
+                "-machine", f"microvm,accel={accel},acpi=off,auto-kernel-cmdline=off", "-nodefaults",
+                "-initrd", image, "-global", "virtio-mmio.force-legacy=false",
+                "-device", "virtio-multitouch-device",
+                "-qmp", f"unix:{sock},server=on,wait=off"], sock, accel)
+        print("e2e:", "all scenarios passed" if not failures else f"{failures} scenario(s) failed")
+        return 1 if failures else 0
+    finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
