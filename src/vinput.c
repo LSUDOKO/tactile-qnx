@@ -97,3 +97,20 @@ int vi_same_contacts(const struct vi_frame *a, const struct vi_frame *b)
     }
     return 1;
 }
+
+int vi_parser_release_all(struct vi_parser *p)
+{
+    int was_down = 0;
+
+    for (unsigned i = 0; i < p->frame.nslots; i++) {
+        was_down |= p->frame.c[i].down;
+        p->frame.c[i].down = 0;
+    }
+    p->slot = 0;
+    p->dirty = 0;
+    if (!was_down)
+        return 0;
+    p->frame.down_count = 0;
+    p->frame.seq = ++p->frames;
+    return 1;
+}

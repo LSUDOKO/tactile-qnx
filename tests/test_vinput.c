@@ -118,6 +118,17 @@ int main(void)
         assert(syn(&p) == 1 && !vi_same_contacts(&before, &p.frame));
     }
 
+    /* device reset: every finger is lifted once, in one frame */
+    vi_parser_init(&p, 4);
+    touch(&p, 0, 1, 5, 5);
+    touch(&p, 3, 2, 6, 6);
+    assert(syn(&p) == 1 && p.frame.down_count == 2);
+    assert(vi_parser_release_all(&p) == 1);
+    assert(p.frame.down_count == 0 && !p.frame.c[0].down && !p.frame.c[3].down && p.frame.seq == 2);
+    assert(vi_parser_release_all(&p) == 0);     /* nothing left to lift */
+    touch(&p, 0, 3, 9, 9);                      /* and the parser carries on */
+    assert(syn(&p) == 1 && p.frame.down_count == 1 && p.frame.seq == 3);
+
     printf("test_vinput: all checks passed (%u events, %u frames)\n", p.events, p.frames);
     return 0;
 }

@@ -79,6 +79,13 @@ void vi_parser_init(struct vi_parser *p, unsigned nslots);
 int vi_parser_feed(struct vi_parser *p, const struct virtio_input_event *ev);
 
 /*
+ * Lift every finger, as after a device reset: the device has forgotten its
+ * contacts and will never send their release. Returns 1 if any finger was
+ * down, with the all-up frame in p->frame.
+ */
+int vi_parser_release_all(struct vi_parser *p);
+
+/*
  * 1 if both frames have the same fingers down (same slots, same tracking ids),
  * so they differ only in position or the optional axes. Such a frame is a
  * "move" and may be merged with the next one when the event rate is limited.
