@@ -15,6 +15,18 @@ void vi_parser_init(struct vi_parser *p, unsigned nslots)
     p->slot = 0;    /* protocol B starts in slot 0 */
 }
 
+uint8_t vi_cfg_read(volatile uint8_t *cfg, uint8_t select, uint8_t subsel, void *out, uint8_t outlen)
+{
+    uint8_t size;
+
+    cfg[0] = select;
+    cfg[1] = subsel;
+    size = cfg[2];
+    for (uint8_t i = 0; i < outlen && i < size; i++)
+        ((uint8_t *)out)[i] = cfg[8 + i];
+    return size;
+}
+
 static void count_down(struct vi_frame *f)
 {
     uint8_t n = 0;

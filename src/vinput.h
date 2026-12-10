@@ -73,6 +73,14 @@ struct vi_parser {
 void vi_parser_init(struct vi_parser *p, unsigned nslots);
 
 /*
+ * Read one item of the virtio-input device config (virtio spec 5.8.5): write
+ * select and subsel, then read the size and that many bytes. cfg points at
+ * the device config registers, on either transport. Returns the size field;
+ * 0 means the device has no such item.
+ */
+uint8_t vi_cfg_read(volatile uint8_t *cfg, uint8_t select, uint8_t subsel, void *out, uint8_t outlen);
+
+/*
  * Feed one event. Returns 1 when a frame is complete (a SYN_REPORT after
  * a change); the frame is then in p->frame, ready to hand to mtouch.
  */
