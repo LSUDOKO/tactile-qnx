@@ -122,10 +122,12 @@ int main(int argc, char **argv)
         screen_get_event_property_iv(ev, SCREEN_PROPERTY_POSITION, pos);
         id = ((id % MAX_IDS) + MAX_IDS) % MAX_IDS;
         events++;
-        if (verbose)
+        if (verbose) {
             printf("%s id %d at %d,%d\n",
                    type == SCREEN_EVENT_MTOUCH_TOUCH ? "touch  " :
                    type == SCREEN_EVENT_MTOUCH_MOVE ? "move   " : "release", id, pos[0], pos[1]);
+            fflush(stdout);     /* so the lines survive a redirect to a file */
+        }
 
         struct finger *f = &fingers[id];
         if (type == SCREEN_EVENT_MTOUCH_RELEASE) {
