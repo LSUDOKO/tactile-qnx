@@ -15,6 +15,9 @@
  *   stats=PATH  stats resource manager path (default /dev/tactile/stats, "none" to disable)
  *   fault=N     crash on purpose after N frames, to demonstrate restart (default 0 = never)
  *   verbose=1   log every frame
+ *   invert_x=1, invert_y=1, swap_xy=1
+ *               mirror or rotate the surface for a panel mounted another way
+ *               (swap is applied first, then the inversions)
  */
 #include <errno.h>
 #include <pthread.h>
@@ -51,6 +54,7 @@ struct tdev {
     pthread_t thread;
     /* options */
     unsigned index, prio, poll_ms, verbose;
+    unsigned invert_x, invert_y, swap_xy;
     unsigned long fault_after;
     char     stats_path[64];
     struct tactile_stats st;
@@ -96,8 +100,14 @@ static int get_coords(void *packet, uint8_t idx, int32_t *x, int32_t *y, void *a
     struct tdev *td = arg;
     if (idx >= f->nslots)
         return -1;
-    *x = f->c[idx].x - td->xmin;
-    *y = f->c[idx].y - td->ymin;
+    int32_t px = f->c[idx].x - td->xmin, py = f->c[idx].y - td->ymin;
+    int32_t w = (int32_t)td->st.width, h = (int32_t)td->st.height;
+    if (td->swap_xy) {
+        int32_t t = px; px = py; py = t;
+        t = w; w = h; h = t;
+    }
+    *x = td->invert_x ? w - 1 - px : px;
+    *y = td->invert_y ? h - 1 - py : py;
     return 0;
 }
 
@@ -227,6 +237,9 @@ static void parse_options(struct tdev *td, const char *options)
         else if (!strcmp(tok, "poll"))    td->poll_ms = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "fault"))   td->fault_after = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "verbose")) td->verbose = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "invert_x")) td->invert_x = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "invert_y")) td->invert_y = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "swap_xy")) td->swap_xy = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "stats"))   snprintf(td->stats_path, sizeof(td->stats_path), "%s", val);
         /* unknown options belong to mtouch itself (width, height, ...) */
     }
@@ -322,8 +335,8 @@ void *mtouch_driver_init(const char *options)
                           MTOUCH_CAPABILITIES_CONTACT_COUNT;
     params.flags = 0;
     params.max_touchpoints = td->st.nslots;
-    params.width = td->st.width;
-    params.height = td->st.height;
+    params.width = td->swap_xy ? td->st.height : td->st.width;
+    params.height = td->swap_xy ? td->st.width : td->st.height;
     if (!(td->mt = mtouch_driver_attach(&params, &funcs))) {
         fprintf(stderr, "tactile: mtouch_driver_attach failed\n");
         goto fail;
