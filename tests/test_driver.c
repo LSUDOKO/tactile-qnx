@@ -123,6 +123,18 @@ int vpci_open(struct vpci *d, unsigned index, uint16_t did)
     return 0;
 }
 int vpci_init_device(struct vpci *d) { return 0; }
+
+static uint64_t mmio_opened_at;
+static int mmio_opened_irq;
+int vmmio_open(struct vpci *d, uint64_t addr, int irq, uint32_t device_id)
+{
+    assert(device_id == VIRTIO_ID_INPUT);
+    vpci_open(d, 0, 0);
+    d->irq = irq;
+    mmio_opened_at = addr;
+    mmio_opened_irq = irq;
+    return 0;
+}
 void vpci_driver_ok(struct vpci *d) {}
 void vpci_notify(struct vpci *d, uint16_t q) { __atomic_add_fetch(&notifies, 1, __ATOMIC_SEQ_CST); }
 uint8_t vpci_read_isr(struct vpci *d) { isr_reads++; return 1; }
@@ -445,6 +457,22 @@ int main(void)
     assert(trace_events == 3);
     mtouch_driver_fini(td);
     npackets = 0;
+
+    /* mmio=ADDR selects the virtio-mmio transport; without irq= it polls */
+    td = mtouch_driver_init("stats=none,mmio=0x1c0f0000");
+    assert(td && mmio_opened_at == 0x1c0f0000 && mmio_opened_irq == -1);
+    touch(&td->q, 0, 1, 50, 60);
+    syn(&td->q);
+    push_pulse(PULSE_TICK);
+    wait_packets(1);
+    assert(packets[0].d[0].x == 50 && td->st.irq == -1);
+    mtouch_driver_fini(td);
+    npackets = 0;
+    td = mtouch_driver_init("stats=none,mmio=0x1c0f0000,irq=45");
+    assert(td && mmio_opened_irq == 45);
+    while (__atomic_load_n(&td->st.irq, __ATOMIC_SEQ_CST) != 45)
+        usleep(1000);
+    mtouch_driver_fini(td);
 
     /* orientation options: swap, then invert, applied in get_coords */
     {

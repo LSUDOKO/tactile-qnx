@@ -10,6 +10,9 @@
  *
  * Options (comma separated, in mtouch.conf):
  *   index=N     which virtio-multitouch device (default 0)
+ *   mmio=ADDR   use the virtio-mmio device at this physical address instead of PCI
+ *               (a QNX Hypervisor vdev's "loc", or an Arm "virt" machine slot)
+ *   irq=N       interrupt of the mmio device (default: none, poll every 2 ms)
  *   prio=N      receive thread priority (default 21)
  *   poll=MS     poll period in ms; 0 = interrupt plus a 20 ms safety poll (default 0)
  *   stats=PATH  stats resource manager path (default /dev/tactile/stats, "none" to disable)
@@ -72,6 +75,8 @@ struct tdev {
     int      pending;               /* a merged move is waiting to go out */
     /* options */
     unsigned index, prio, poll_ms, verbose, trace;
+    uint64_t mmio_addr;
+    int      mmio_irq;
     unsigned invert_x, invert_y, swap_xy;
     unsigned long fault_after;
     char     stats_path[64];
@@ -382,6 +387,8 @@ static void parse_options(struct tdev *td, const char *options)
             continue;
         *val++ = '\0';
         if (!strcmp(tok, "index"))        td->index = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "mmio"))    td->mmio_addr = strtoull(val, NULL, 0);
+        else if (!strcmp(tok, "irq"))     td->mmio_irq = (int)strtol(val, NULL, 0);
         else if (!strcmp(tok, "prio"))    td->prio = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "poll"))    td->poll_ms = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "fault"))   td->fault_after = strtoul(val, NULL, 0);
@@ -482,6 +489,7 @@ void *mtouch_driver_init(const char *options)
         return NULL;
     td->magic = TDEV_MAGIC;
     td->chid = td->coid = -1;
+    td->mmio_irq = -1;
     td->prio = 21;
     snprintf(td->stats_path, sizeof(td->stats_path), "/dev/tactile/stats");
     parse_options(td, options);
@@ -492,7 +500,12 @@ void *mtouch_driver_init(const char *options)
         free(td);
         return NULL;
     }
-    if (vpci_open(&td->pci, td->index, VIRTIO_PCI_DID_INPUT) != 0) {
+    if (td->mmio_addr) {
+        if (vmmio_open(&td->pci, td->mmio_addr, td->mmio_irq, VIRTIO_ID_INPUT) != 0) {
+            free(td);
+            return NULL;
+        }
+    } else if (vpci_open(&td->pci, td->index, VIRTIO_PCI_DID_INPUT) != 0) {
         tactile_log(SLOG2_ERROR, "no virtio-input device #%u: %s", td->index, strerror(errno));
         free(td);
         return NULL;

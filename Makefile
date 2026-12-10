@@ -12,7 +12,8 @@ CFLAGS  ?= -O2 -g -Wall -Wextra -std=gnu11
 OUT     := build/$(ARCH)
 
 CORE    := src/vinput.c src/virtq.c
-DRV     := src/mtouch_virtio.c src/virtio_pci.c src/stats.c src/log.c $(CORE)
+XPORT   := src/virtio_pci.c src/virtio_mmio.c src/osdep_qnx.c src/log.c
+DRV     := src/mtouch_virtio.c src/stats.c $(XPORT) $(CORE)
 
 all: $(OUT)/libmtouch-virtio.so $(OUT)/tactile-probe $(OUT)/tactile-guard $(OUT)/tactile-verify $(OUT)/fingerpaint
 
@@ -22,8 +23,8 @@ $(OUT):
 $(OUT)/libmtouch-virtio.so: $(DRV) src/*.h | $(OUT)
 	$(QCC) $(CFLAGS) -shared -fPIC -o $@ $(DRV) -lpci -linputevents -lslog2
 
-$(OUT)/tactile-probe: tools/tactile-probe.c src/virtio_pci.c src/log.c $(CORE) src/*.h | $(OUT)
-	$(QCC) $(CFLAGS) -o $@ tools/tactile-probe.c src/virtio_pci.c src/log.c $(CORE) -lpci -lslog2
+$(OUT)/tactile-probe: tools/tactile-probe.c $(XPORT) $(CORE) src/*.h | $(OUT)
+	$(QCC) $(CFLAGS) -o $@ tools/tactile-probe.c $(XPORT) $(CORE) -lpci -lslog2
 
 $(OUT)/tactile-guard: tools/tactile-guard.c | $(OUT)
 	$(QCC) $(CFLAGS) -o $@ tools/tactile-guard.c
@@ -67,6 +68,8 @@ SHIM := -Itests/qnx-shim -D__QNXNTO__ -D_GNU_SOURCE -D_LARGEFILE64_SOURCE -std=g
 check-qnx:
 	$(HOSTCC) $(SHIM) src/mtouch_virtio.c
 	$(HOSTCC) $(SHIM) src/virtio_pci.c
+	$(HOSTCC) $(SHIM) src/virtio_mmio.c
+	$(HOSTCC) $(SHIM) src/osdep_qnx.c
 	$(HOSTCC) $(SHIM) src/stats.c
 	$(HOSTCC) $(SHIM) src/log.c
 	$(HOSTCC) $(SHIM) tools/tactile-probe.c
