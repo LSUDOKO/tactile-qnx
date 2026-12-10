@@ -13,7 +13,7 @@ OUT     := build/$(ARCH)
 CORE    := src/vinput.c src/virtq.c
 DRV     := src/mtouch_virtio.c src/virtio_pci.c src/stats.c $(CORE)
 
-all: $(OUT)/libmtouch-virtio.so $(OUT)/tactile-probe $(OUT)/tactile-guard $(OUT)/fingerpaint
+all: $(OUT)/libmtouch-virtio.so $(OUT)/tactile-probe $(OUT)/tactile-guard $(OUT)/tactile-verify $(OUT)/fingerpaint
 
 $(OUT):
 	mkdir -p $@
@@ -26,6 +26,9 @@ $(OUT)/tactile-probe: tools/tactile-probe.c src/virtio_pci.c $(CORE) src/*.h | $
 
 $(OUT)/tactile-guard: tools/tactile-guard.c | $(OUT)
 	$(QCC) $(CFLAGS) -o $@ tools/tactile-guard.c
+
+$(OUT)/tactile-verify: tools/tactile-verify.c | $(OUT)
+	$(QCC) $(CFLAGS) -o $@ tools/tactile-verify.c
 
 $(OUT)/fingerpaint: apps/fingerpaint.c | $(OUT)
 	$(QCC) $(CFLAGS) -o $@ apps/fingerpaint.c -lscreen
@@ -64,6 +67,8 @@ check-qnx:
 	$(HOSTCC) $(SHIM) src/virtio_pci.c
 	$(HOSTCC) $(SHIM) src/stats.c
 	$(HOSTCC) $(SHIM) tools/tactile-probe.c
+	$(HOSTCC) $(SHIM) tools/tactile-verify.c
+	$(HOSTCC) $(SHIM) tools/tactile-guard.c
 	$(HOSTCC) $(SHIM) apps/fingerpaint.c
 	@echo "check-qnx: QNX sources type-check against the shim"
 
