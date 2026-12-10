@@ -32,8 +32,9 @@ Tactile closes that gap with a real driver, not a simulator:
 - It plugs into QNX's own touch stack (Touch DDK, `mtouch`, Screen), so apps
   need no changes.
 - It runs as a normal process on the QNX microkernel. A crash in the driver
-  kills one process, which `tactile-guard` restarts in milliseconds while
-  Screen and the app keep running.
+  kills one process, which `tactile-guard` restarts and times while
+  Screen and the app keep running (the supervisor is checked on the host by
+  `tests/test_guard.sh`).
 
 ## Features
 
