@@ -1,0 +1,28 @@
+$ qcc -V   (QNX SDP 8.0, build 141, in an Ubuntu 24.04 container)
+	12.2.0,gcc_ntox86_64	(default)
+
+$ make
+mkdir -p build/x86_64
+qcc -Vgcc_ntox86_64 -O2 -g -Wall -Wextra -std=gnu11 -shared -fPIC -o build/x86_64/libmtouch-virtio.so src/mtouch_virtio.c src/stats.c src/virtio_pci.c src/virtio_mmio.c src/osdep_qnx.c src/log.c src/vinput.c src/virtq.c -lpci -linputevents -lslog2
+qcc -Vgcc_ntox86_64 -O2 -g -Wall -Wextra -std=gnu11 -o build/x86_64/tactile-probe tools/tactile-probe.c src/virtio_pci.c src/virtio_mmio.c src/osdep_qnx.c src/log.c src/vinput.c src/virtq.c -lpci -lslog2
+qcc -Vgcc_ntox86_64 -O2 -g -Wall -Wextra -std=gnu11 -o build/x86_64/tactile-guard tools/tactile-guard.c
+qcc -Vgcc_ntox86_64 -O2 -g -Wall -Wextra -std=gnu11 -o build/x86_64/tactile-verify tools/tactile-verify.c
+qcc -Vgcc_ntox86_64 -O2 -g -Wall -Wextra -std=gnu11 -o build/x86_64/fingerpaint apps/fingerpaint.c -lscreen
+
+$ file build/x86_64/*
+build/x86_64/fingerpaint:         ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2
+build/x86_64/libmtouch-virtio.so: ELF 64-bit LSB shared object, x86-64, version 1 (SYSV), dynamically linked
+build/x86_64/tactile-guard:       ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2
+build/x86_64/tactile-probe:       ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2
+build/x86_64/tactile-verify:      ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2
+
+$ ntox86_64-readelf -d build/x86_64/libmtouch-virtio.so | grep NEEDED
+ 0x0000000000000001 (NEEDED)             Shared library: [libpci.so.3.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libinputevents.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libslog2.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+
+$ ntox86_64-nm -D --defined-only build/x86_64/libmtouch-virtio.so | grep mtouch_driver
+0000000000003e80 T mtouch_driver_fini
+0000000000003320 T mtouch_driver_init
