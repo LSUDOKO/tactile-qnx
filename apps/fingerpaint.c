@@ -39,8 +39,8 @@ static void dot(int cx, int cy, int r, uint32_t c)
     }
 }
 
-/* Thick line by stamping dots; returns the dirty rectangle in rect. */
-static void stroke(int x0, int y0, int x1, int y1, uint32_t c, int rect[4])
+/* Thick line by stamping dots. */
+static void stroke(int x0, int y0, int x1, int y1, uint32_t c)
 {
     const int r = 6;
     int dx = abs(x1 - x0), dy = abs(y1 - y0);
@@ -48,10 +48,6 @@ static void stroke(int x0, int y0, int x1, int y1, uint32_t c, int rect[4])
 
     for (int i = 0; i <= steps; i++)
         dot(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, r, c);
-    rect[0] = (x0 < x1 ? x0 : x1) - r;
-    rect[1] = (y0 < y1 ? y0 : y1) - r;
-    rect[2] = dx + 2 * r + 1;
-    rect[3] = dy + 2 * r + 1;
 }
 
 static void clear(void)
@@ -106,15 +102,32 @@ int main(int argc, char **argv)
            width, height, MAX_IDS);
     fflush(stdout);
 
+    /*
+     * Draw every event that is waiting, then post once. Posting after each
+     * event let the queue back up behind the post: with several fingers
+     * moving every 16 ms, Screen merged moves and the app missed touches and
+     * releases (seen on QNX 8.0 as stray lines between gestures).
+     */
+    int dirty = 0;
+    uint64_t wait = ~0ull;
+
     screen_create_event(&ev);
     for (;;) {
-        int type, id, pos[2], rect[4];
+        int type, id, pos[2];
 
-        if (screen_get_event(ctx, ev, ~0ull) != 0) {
+        if (screen_get_event(ctx, ev, wait) != 0) {
             perror("fingerpaint: screen_get_event");
             break;
         }
         screen_get_event_property_iv(ev, SCREEN_PROPERTY_TYPE, &type);
+        if (type == SCREEN_EVENT_NONE) {        /* queue empty: show the batch, then block */
+            if (dirty)
+                screen_post_window(win, buf, 1, full, 0);
+            dirty = 0;
+            wait = ~0ull;
+            continue;
+        }
+        wait = 0;
         if (type == SCREEN_EVENT_CLOSE) {
             /*
              * A close event is not always about our window. When the touch
@@ -167,14 +180,14 @@ int main(int argc, char **argv)
             f->y = pos[1];
             if (count_down() >= 5) {
                 clear();
-                screen_post_window(win, buf, 1, full, 0);
+                dirty = 1;
                 continue;
             }
         }
-        stroke(f->x, f->y, pos[0], pos[1], palette[id], rect);
+        stroke(f->x, f->y, pos[0], pos[1], palette[id]);
         f->x = pos[0];
         f->y = pos[1];
-        screen_post_window(win, buf, 1, rect, 0);
+        dirty = 1;
 
         if (time(NULL) != last) {
             last = time(NULL);
