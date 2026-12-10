@@ -287,12 +287,44 @@ and `public_channel` for the stats file, and `priority` for its thread.
 Compile it into your system policy with `secpolcompile` and start `mtouch`
 with `on -T mtouch_tactile_t`.
 
+## 10. Hand the screen to an AI agent
+
+`host/tactile_mcp.py` is a Model Context Protocol server. It gives an AI agent
+two abilities: see the guest display, and touch it. Register it with your MCP
+client; for Claude Code, put this in `.mcp.json` in the repository:
+
+```json
+{"mcpServers": {"tactile": {"command": "python3",
+  "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock"]}}}
+```
+
+Then ask the agent something like "take a screenshot of the QNX guest, then
+draw a square in fingerpaint with one finger and clear it with five". It
+calls `screenshot`, works out where to touch, and calls `swipe` and
+`play_script`. Every touch goes through the device, the driver, `mtouch` and
+Screen, so this tests the real input path, not a shortcut.
+
+## 11. Record once, replay forever
+
+```sh
+tactile-verify -o /data/session.json -s 1280x800 -t 30     # in the guest; draw something
+scp -P 2222 root@localhost:/data/session.json .
+host/gesture.py --play session.json                        # the same touches, same timing
+```
+
+`tactile-verify` reads `mtouch`'s event stream, so it records from any touch
+driver. On a board with a real panel, the same command captures a real
+person's gestures for replay in the VM.
+
 ## Where to go next
 
 - Add a pressure or contact-size axis (`ABS_MT_PRESSURE`, `ABS_MT_TOUCH_MAJOR`)
   and report it through the Touch DDK's optional callbacks.
-- Build for `aarch64le` and run on QEMU's `virt` machine.
-- Try the same driver under the QNX Hypervisor's virtio-input device.
+- Build for `aarch64le` and run on QEMU's `virt` machine with the mmio
+  transport: `-device virtio-multitouch-device`,
+  `-global virtio-mmio.force-legacy=false`, and `mmio=ADDR,irq=N` in the
+  options (`docs/reference.md`, Transports).
+- Try the mmio transport under the QNX Hypervisor's `vdev virtio-input`.
 
 The full source, tests and design notes are in the
 [repository](https://github.com/LSUDOKO/tactile-qnx).
