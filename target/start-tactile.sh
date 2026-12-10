@@ -5,8 +5,13 @@
 #   start-tactile.sh            normal start
 #   start-tactile.sh fault      crash-recovery demo: the driver crashes every 300 frames
 #
-# Run after Screen is up. Files are expected where install.sh puts them.
-PREFIX=${PREFIX:-/data/tactile}
+# Screen must be running (mtouch waits for it). Files are expected where
+# install.sh puts them (/data/tactile), or in the image built by
+# host/make-image.sh (/system/tactile).
+if [ -z "$PREFIX" ]; then
+    PREFIX=/data/tactile
+    [ -d $PREFIX ] || PREFIX=/system/tactile
+fi
 CONF=$PREFIX/etc/mtouch-tactile.conf
 # mtouch loads libmtouch-virtio.so by name, so point the loader at our copy
 export LD_LIBRARY_PATH=$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
