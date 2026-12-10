@@ -1,0 +1,358 @@
+/*
+ * libmtouch-virtio.so: a Touch DDK driver for virtio-input multitouch
+ * devices (QEMU -device virtio-multitouch-pci, or any virtio 1.0 host).
+ *
+ * The mtouch service loads it from mtouch.conf ("driver = virtio") and calls
+ * mtouch_driver_init(). We attach to the PCI device, read the touch surface
+ * from the virtio config, attach to the Input Events library and start one
+ * receive thread. The device interrupt arrives as a pulse; each complete
+ * evdev frame becomes one mtouch_driver_process_packet() call.
+ *
+ * Options (comma separated, in mtouch.conf):
+ *   index=N     which virtio-multitouch device (default 0)
+ *   prio=N      receive thread priority (default 21)
+ *   poll=MS     poll period in ms; 0 = interrupt plus a 20 ms safety poll (default 0)
+ *   stats=PATH  stats resource manager path (default /dev/tactile/stats, "none" to disable)
+ *   fault=N     crash on purpose after N frames, to demonstrate restart (default 0 = never)
+ *   verbose=1   log every frame
+ */
+#include <errno.h>
+#include <pthread.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <sys/neutrino.h>
+#include <sys/syspage.h>
+#include <input/mtouch_driver.h>
+
+#include "stats.h"
+#include "vinput.h"
+#include "virtio_pci.h"
+#include "virtq.h"
+
+#define PULSE_IRQ   (_PULSE_CODE_MINAVAIL + 0)
+#define PULSE_TICK  (_PULSE_CODE_MINAVAIL + 1)
+#define PULSE_STOP  (_PULSE_CODE_MINAVAIL + 2)
+
+#define QUEUE_MAX   64
+
+struct tdev {
+    struct vpci      pci;
+    struct virtq     q;
+    struct vi_parser parser;
+    struct vi_frame  pkt;           /* the frame mtouch reads through the callbacks */
+    struct mtouch_device *mt;
+    int32_t  xmin, ymin;
+    int      chid, coid, iid;
+    timer_t  timer;
+    pthread_t thread;
+    /* options */
+    unsigned index, prio, poll_ms, verbose;
+    unsigned long fault_after;
+    char     stats_path[64];
+    struct tactile_stats st;
+};
+
+static uint64_t cps;    /* ClockCycles() per second */
+
+static uint64_t cycles_to_ns(uint64_t c)
+{
+    return (uint64_t)((double)c * 1e9 / (double)cps);
+}
+
+/* ---- Touch DDK callbacks: read one digit out of the frame (the "packet") ---- */
+
+static int get_contact_id(void *packet, uint8_t idx, uint32_t *id, void *arg)
+{
+    struct vi_frame *f = packet;
+    (void)arg;
+    if (idx >= f->nslots)
+        return -1;
+    *id = f->c[idx].id;
+    return 0;
+}
+
+static int is_contact_down(void *packet, uint8_t idx, int *valid, void *arg)
+{
+    struct vi_frame *f = packet;
+    (void)arg;
+    if (idx >= f->nslots)
+        return -1;
+    *valid = f->c[idx].down;
+    return 0;
+}
+
+static int get_coords(void *packet, uint8_t idx, int32_t *x, int32_t *y, void *arg)
+{
+    struct vi_frame *f = packet;
+    struct tdev *td = arg;
+    if (idx >= f->nslots)
+        return -1;
+    *x = f->c[idx].x - td->xmin;
+    *y = f->c[idx].y - td->ymin;
+    return 0;
+}
+
+static int get_down_count(void *packet, uint32_t *count, void *arg)
+{
+    (void)arg;
+    *count = ((struct vi_frame *)packet)->down_count;
+    return 0;
+}
+
+/* ---- receive path ---- */
+
+/* Take every event the device has written; hand each finished frame to mtouch. */
+static unsigned drain(struct tdev *td, uint64_t t0)
+{
+    uint16_t id;
+    const void *buf;
+    uint32_t len;
+    unsigned n = 0;
+
+    while (virtq_pop(&td->q, &id, &buf, &len)) {
+        struct virtio_input_event ev;
+
+        memcpy(&ev, buf, sizeof(ev));
+        virtq_push(&td->q, id);
+        n++;
+        td->st.events++;
+        if (!vi_parser_feed(&td->parser, &ev))
+            continue;
+
+        td->pkt = td->parser.frame;
+        mtouch_driver_process_packet(td->mt, &td->pkt, td, 0);
+        td->st.frames++;
+        if (td->pkt.down_count > td->st.max_down)
+            td->st.max_down = td->pkt.down_count;
+        stats_latency(&td->st, cycles_to_ns(ClockCycles() - t0));
+        if (td->verbose)
+            fprintf(stderr, "tactile: frame %llu down=%u (%d,%d)\n",
+                    (unsigned long long)td->st.frames, td->pkt.down_count,
+                    td->pkt.c[0].x, td->pkt.c[0].y);
+        if (td->fault_after && td->st.frames >= td->fault_after) {
+            fprintf(stderr, "tactile: fault injection after %lu frames: crashing now\n",
+                    td->fault_after);
+            raise(SIGSEGV);
+        }
+    }
+    td->st.ignored = td->parser.ignored;
+    if (n)
+        vpci_notify(&td->pci, 0);   /* buffers are back on the ring */
+    return n;
+}
+
+static int start_timer(struct tdev *td, unsigned ms)
+{
+    struct sigevent ev;
+    struct itimerspec its = { 0 };
+
+    SIGEV_PULSE_INIT(&ev, td->coid, td->prio, PULSE_TICK, 0);
+    SIGEV_MAKE_UPDATEABLE(&ev);
+    MsgRegisterEvent(&ev, td->coid);
+    if (timer_create(CLOCK_MONOTONIC, &ev, &td->timer) == -1)
+        return -1;
+    its.it_value.tv_nsec = its.it_interval.tv_nsec = (long)ms * 1000000L;
+    return timer_settime(td->timer, 0, &its, NULL);
+}
+
+static void *recv_thread(void *arg)
+{
+    struct tdev *td = arg;
+    struct sigevent ev;
+    struct _pulse pulse;
+
+    /* interrupt -> pulse on our channel; the kernel masks the line until we unmask */
+    td->iid = -1;
+    if (td->poll_ms == 0 && td->pci.irq >= 0) {
+        SIGEV_PULSE_INIT(&ev, td->coid, td->prio, PULSE_IRQ, 0);
+        SIGEV_MAKE_UPDATEABLE(&ev);
+        MsgRegisterEvent(&ev, td->coid);
+        td->iid = InterruptAttachEvent(td->pci.irq, &ev, _NTO_INTR_FLAGS_TRK_MSK);
+        if (td->iid == -1)
+            fprintf(stderr, "tactile: InterruptAttachEvent(%d): %s, polling instead\n",
+                    td->pci.irq, strerror(errno));
+    }
+    /* a slow safety poll with interrupts, or the real poll without them */
+    start_timer(td, td->iid == -1 ? (td->poll_ms ? td->poll_ms : 2) : 20);
+    td->st.irq = td->iid == -1 ? -1 : td->pci.irq;
+
+    for (;;) {
+        if (MsgReceivePulse(td->chid, &pulse, sizeof(pulse), NULL) == -1)
+            continue;
+        uint64_t t0 = ClockCycles();
+        switch (pulse.code) {
+        case PULSE_IRQ:
+            td->st.irqs++;
+            vpci_read_isr(&td->pci);    /* acknowledge, de-asserts INTx */
+            drain(td, t0);
+            InterruptUnmask(td->pci.irq, td->iid);
+            break;
+        case PULSE_TICK:
+            if (drain(td, t0))
+                td->st.polls++;
+            break;
+        case PULSE_STOP:
+            return NULL;
+        }
+    }
+}
+
+/* ---- options ---- */
+
+static void parse_options(struct tdev *td, const char *options)
+{
+    char *copy, *tok, *save = NULL;
+
+    if (!options || !(copy = strdup(options)))
+        return;
+    for (tok = strtok_r(copy, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
+        char *val = strchr(tok, '=');
+        if (!val)
+            continue;
+        *val++ = '\0';
+        if (!strcmp(tok, "index"))        td->index = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "prio"))    td->prio = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "poll"))    td->poll_ms = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "fault"))   td->fault_after = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "verbose")) td->verbose = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "stats"))   snprintf(td->stats_path, sizeof(td->stats_path), "%s", val);
+        /* unknown options belong to mtouch itself (width, height, ...) */
+    }
+    free(copy);
+}
+
+/* ---- device setup ---- */
+
+static int read_surface(struct tdev *td)
+{
+    struct virtio_input_absinfo abs;
+    unsigned nslots = 1;
+
+    memset(td->st.name, 0, sizeof(td->st.name));
+    vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ID_NAME, 0, td->st.name, sizeof(td->st.name) - 1);
+
+    if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_SLOT, &abs, sizeof(abs)))
+        nslots = abs.max;   /* QEMU reports max 10 for its 10 slots (0..9) */
+    if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_POSITION_X, &abs, sizeof(abs)) == 0) {
+        fprintf(stderr, "tactile: '%s' is not a multitouch device\n", td->st.name);
+        return -1;
+    }
+    td->xmin = (int32_t)abs.min;
+    td->st.width = abs.max - abs.min + 1;
+    if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_POSITION_Y, &abs, sizeof(abs)) == 0)
+        return -1;
+    td->ymin = (int32_t)abs.min;
+    td->st.height = abs.max - abs.min + 1;
+
+    vi_parser_init(&td->parser, nslots);
+    td->st.nslots = td->parser.frame.nslots;
+    return 0;
+}
+
+static void teardown(struct tdev *td)
+{
+    if (td->mt)
+        mtouch_driver_detach(td->mt);
+    vpci_close(&td->pci);
+    if (td->coid != -1)
+        ConnectDetach(td->coid);
+    if (td->chid != -1)
+        ChannelDestroy(td->chid);
+    free(td);
+}
+
+/* ---- entry points called by mtouch ---- */
+
+void *mtouch_driver_init(const char *options)
+{
+    struct tdev *td;
+    uint64_t t_start = ClockCycles();
+    pthread_attr_t pattr;
+    struct sched_param sp;
+    mtouch_driver_params_t params;
+    mtouch_driver_funcs_t funcs = {
+        .get_contact_id  = get_contact_id,
+        .is_contact_down = is_contact_down,
+        .get_coords      = get_coords,
+        .get_down_count  = get_down_count,
+    };
+
+    cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;
+    if (!(td = calloc(1, sizeof(*td))))
+        return NULL;
+    td->chid = td->coid = -1;
+    td->prio = 21;
+    snprintf(td->stats_path, sizeof(td->stats_path), "/dev/tactile/stats");
+    parse_options(td, options);
+
+    if (ThreadCtl(_NTO_TCTL_IO, 0) == -1) {     /* port I/O for PCI config on x86 */
+        fprintf(stderr, "tactile: ThreadCtl(_NTO_TCTL_IO): %s\n", strerror(errno));
+        free(td);
+        return NULL;
+    }
+    if (vpci_open(&td->pci, td->index, VIRTIO_PCI_DID_INPUT) != 0) {
+        fprintf(stderr, "tactile: no virtio-input device #%u: %s\n", td->index, strerror(errno));
+        free(td);
+        return NULL;
+    }
+    if (vpci_init_device(&td->pci) != 0 || read_surface(td) != 0 ||
+        vpci_setup_queue(&td->pci, 0, &td->q, QUEUE_MAX, sizeof(struct virtio_input_event)) != 0)
+        goto fail;
+    vpci_driver_ok(&td->pci);
+    vpci_notify(&td->pci, 0);   /* the queue is full of empty buffers */
+
+    if ((td->chid = ChannelCreate(_NTO_CHF_PRIVATE)) == -1 ||
+        (td->coid = ConnectAttach(0, 0, td->chid, _NTO_SIDE_CHANNEL, 0)) == -1)
+        goto fail;
+
+    params.capabilities = MTOUCH_CAPABILITIES_CONTACT_ID | MTOUCH_CAPABILITIES_COORDS |
+                          MTOUCH_CAPABILITIES_CONTACT_COUNT;
+    params.flags = 0;
+    params.max_touchpoints = td->st.nslots;
+    params.width = td->st.width;
+    params.height = td->st.height;
+    if (!(td->mt = mtouch_driver_attach(&params, &funcs))) {
+        fprintf(stderr, "tactile: mtouch_driver_attach failed\n");
+        goto fail;
+    }
+
+    if (strcmp(td->stats_path, "none") != 0)
+        stats_serve(&td->st, td->stats_path);
+
+    pthread_attr_init(&pattr);
+    pthread_attr_setinheritsched(&pattr, PTHREAD_EXPLICIT_SCHED);
+    pthread_attr_setschedpolicy(&pattr, SCHED_FIFO);
+    sp.sched_priority = (int)td->prio;
+    pthread_attr_setschedparam(&pattr, &sp);
+    if (pthread_create(&td->thread, &pattr, recv_thread, td) != EOK)
+        goto fail;
+    pthread_setname_np(td->thread, "tactile-rx");
+
+    td->st.start_ns = cycles_to_ns(ClockCycles() - t_start);
+    fprintf(stderr, "tactile: '%s' ready: %u slots, %ux%u, irq %d, started in %llu us\n",
+            td->st.name, td->st.nslots, td->st.width, td->st.height, td->pci.irq,
+            (unsigned long long)(td->st.start_ns / 1000));
+    return td;
+
+fail:
+    teardown(td);
+    return NULL;
+}
+
+void mtouch_driver_fini(void *dev)
+{
+    struct tdev *td = dev;
+
+    if (!td)
+        return;
+    MsgSendPulse(td->coid, -1, PULSE_STOP, 0);
+    pthread_join(td->thread, NULL);
+    if (td->iid != -1)
+        InterruptDetach(td->iid);
+    timer_delete(td->timer);
+    teardown(td);
+}
