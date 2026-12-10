@@ -27,7 +27,12 @@ void stats_latency(struct tactile_stats *s, uint64_t ns)
 
 int stats_render(const struct tactile_stats *s, char *buf, int len)
 {
-    int n = snprintf(buf, len,
+    char rate[40] = "unlimited";
+    int n;
+
+    if (s->min_interval_us)
+        snprintf(rate, sizeof(rate), "one frame per %u us", s->min_interval_us);
+    n = snprintf(buf, len,
         "device      %s\n"
         "slots       %u\n"
         "surface     %u x %u\n"
@@ -38,6 +43,8 @@ int stats_render(const struct tactile_stats *s, char *buf, int len)
         "frames      %llu\n"
         "ignored     %llu\n"
         "max_down    %u\n"
+        "event_rate  %s\n"
+        "coalesced   %llu\n"
         "start_us    %llu\n"
         "latency_us  mean %.1f max %.1f  (pulse received -> mtouch_driver_process_packet() done)\n",
         s->name, s->nslots, s->width, s->height,
@@ -45,6 +52,8 @@ int stats_render(const struct tactile_stats *s, char *buf, int len)
         (unsigned long long)s->irqs, (unsigned long long)s->polls,
         (unsigned long long)s->events, (unsigned long long)s->frames,
         (unsigned long long)s->ignored, s->max_down,
+        rate,
+        (unsigned long long)s->coalesced,
         (unsigned long long)(s->start_ns / 1000),
         s->frames ? s->lat_sum_ns / 1000.0 / s->frames : 0.0,
         s->lat_max_ns / 1000.0);

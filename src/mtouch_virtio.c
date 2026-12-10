@@ -13,6 +13,8 @@
  *   prio=N      receive thread priority (default 21)
  *   poll=MS     poll period in ms; 0 = interrupt plus a 20 ms safety poll (default 0)
  *   stats=PATH  stats resource manager path (default /dev/tactile/stats, "none" to disable)
+ *   rate_us=N   deliver at most one move frame every N microseconds (default 0 = all);
+ *               mtouch can change it at run time (min_event_interval in mtouch.conf)
  *   fault=N     crash on purpose after N frames, to demonstrate restart (default 0 = never)
  *   verbose=1   log every frame (slog2 severity DEBUG1)
  *
@@ -57,6 +59,9 @@ struct tdev {
     int      chid, coid, iid;
     timer_t  timer;
     pthread_t thread;
+    uint64_t min_interval_ns;       /* event-rate limit; written by mtouch's thread */
+    uint64_t last_deliver;          /* ClockCycles() of the last packet */
+    int      pending;               /* a merged move is waiting to go out */
     /* options */
     unsigned index, prio, poll_ms, verbose;
     unsigned invert_x, invert_y, swap_xy;
@@ -181,6 +186,51 @@ static int get_down_count(void *packet, uint32_t *count, void *arg)
 
 /* ---- receive path ---- */
 
+/* Hand the parser's current frame to mtouch as one packet. */
+static void deliver(struct tdev *td, uint64_t t0)
+{
+    td->pkt = td->parser.frame;
+    td->pending = 0;
+    td->last_deliver = ClockCycles();
+    mtouch_driver_process_packet(td->mt, &td->pkt, td, 0);
+    td->st.frames++;
+    if (td->pkt.down_count > td->st.max_down)
+        td->st.max_down = td->pkt.down_count;
+    stats_latency(&td->st, cycles_to_ns(ClockCycles() - t0));
+    if (td->verbose)
+        tactile_log(SLOG2_DEBUG1, "frame %llu down=%u (%d,%d)",
+                    (unsigned long long)td->st.frames, td->pkt.down_count,
+                    td->pkt.c[0].x, td->pkt.c[0].y);
+    if (td->fault_after && td->st.frames >= td->fault_after) {
+        tactile_log(SLOG2_CRITICAL, "fault injection after %lu frames: crashing now",
+                    td->fault_after);
+        raise(SIGSEGV);
+    }
+}
+
+/*
+ * Event-rate limit (Touch DDK set_event_rate). A touch or a release always
+ * goes out at once. A move that arrives sooner than the interval after the
+ * last packet is held: the next move replaces it, so mtouch gets the newest
+ * position, never a stale one. A held move goes out when the interval has
+ * passed, on the next event or the next timer tick.
+ */
+static int too_soon(struct tdev *td)
+{
+    uint64_t interval = __atomic_load_n(&td->min_interval_ns, __ATOMIC_RELAXED);
+
+    return interval && cycles_to_ns(ClockCycles() - td->last_deliver) < interval;
+}
+
+static int set_event_rate(void *dev, uint32_t min_event_interval_us)
+{
+    struct tdev *td = dev;
+
+    __atomic_store_n(&td->min_interval_ns, (uint64_t)min_event_interval_us * 1000u, __ATOMIC_RELAXED);
+    td->st.min_interval_us = min_event_interval_us;
+    return 0;
+}
+
 /* Take every event the device has written; hand each finished frame to mtouch. */
 static unsigned drain(struct tdev *td, uint64_t t0)
 {
@@ -199,22 +249,15 @@ static unsigned drain(struct tdev *td, uint64_t t0)
         if (!vi_parser_feed(&td->parser, &ev))
             continue;
 
-        td->pkt = td->parser.frame;
-        mtouch_driver_process_packet(td->mt, &td->pkt, td, 0);
-        td->st.frames++;
-        if (td->pkt.down_count > td->st.max_down)
-            td->st.max_down = td->pkt.down_count;
-        stats_latency(&td->st, cycles_to_ns(ClockCycles() - t0));
-        if (td->verbose)
-            tactile_log(SLOG2_DEBUG1, "frame %llu down=%u (%d,%d)",
-                        (unsigned long long)td->st.frames, td->pkt.down_count,
-                        td->pkt.c[0].x, td->pkt.c[0].y);
-        if (td->fault_after && td->st.frames >= td->fault_after) {
-            tactile_log(SLOG2_CRITICAL, "fault injection after %lu frames: crashing now",
-                        td->fault_after);
-            raise(SIGSEGV);
+        if (vi_same_contacts(&td->pkt, &td->parser.frame) && too_soon(td)) {
+            td->pending = 1;
+            td->st.coalesced++;
+            continue;
         }
+        deliver(td, t0);
     }
+    if (td->pending && !too_soon(td))
+        deliver(td, t0);
     td->st.ignored = td->parser.ignored;
     if (n)
         vpci_notify(&td->pci, 0);   /* buffers are back on the ring */
@@ -297,6 +340,7 @@ static void parse_options(struct tdev *td, const char *options)
         else if (!strcmp(tok, "prio"))    td->prio = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "poll"))    td->poll_ms = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "fault"))   td->fault_after = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "rate_us")) set_event_rate(td, (uint32_t)strtoul(val, NULL, 0));
         else if (!strcmp(tok, "verbose")) td->verbose = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "invert_x")) td->invert_x = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "invert_y")) td->invert_y = strtoul(val, NULL, 0);
@@ -332,7 +376,8 @@ static int read_surface(struct tdev *td)
 
     /* optional axes: advertise only what this device really reports */
     td->caps = MTOUCH_CAPABILITIES_CONTACT_ID | MTOUCH_CAPABILITIES_COORDS |
-               MTOUCH_CAPABILITIES_CONTACT_COUNT | MTOUCH_CAPABILITIES_SEQ_ID;
+               MTOUCH_CAPABILITIES_CONTACT_COUNT | MTOUCH_CAPABILITIES_SEQ_ID |
+               MTOUCH_CAPABILITIES_RATE_SET;
     if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_PRESSURE, &abs, sizeof(abs))) {
         td->caps |= MTOUCH_CAPABILITIES_PRESSURE;
         td->pmin = (int32_t)abs.min;
@@ -383,6 +428,7 @@ void *mtouch_driver_init(const char *options)
         .get_coords      = get_coords,
         .get_down_count  = get_down_count,
         .get_seq_id      = get_seq_id,
+        .set_event_rate  = set_event_rate,
     };
 
     cps = SYSPAGE_ENTRY(qtime)->cycles_per_sec;

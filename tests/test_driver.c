@@ -264,7 +264,8 @@ int main(void)
     assert(got_params.capabilities == (MTOUCH_CAPABILITIES_CONTACT_ID |
                                        MTOUCH_CAPABILITIES_COORDS |
                                        MTOUCH_CAPABILITIES_CONTACT_COUNT |
-                                       MTOUCH_CAPABILITIES_SEQ_ID));
+                                       MTOUCH_CAPABILITIES_SEQ_ID |
+                                       MTOUCH_CAPABILITIES_RATE_SET));
     assert(!got_funcs.get_touch_pressure && !got_funcs.get_touch_width);
     assert(td->prio == 30 && !strcmp(td->st.name, "QEMU Virtio MultiTouch"));
     assert(strstr(last_log, "ready: 11 slots") && last_sev == SLOG2_INFO);
@@ -310,6 +311,7 @@ int main(void)
         char buf[2048];
         int n = stats_render(&td->st, buf, sizeof(buf));
         assert(n > 0 && strstr(buf, "frames      4") && strstr(buf, "max_down    2"));
+        assert(strstr(buf, "event_rate  unlimited\n"));
     }
     mtouch_driver_fini(td);
     assert(detached == 1);
@@ -336,6 +338,40 @@ int main(void)
     assert(packets[0].d[0].orient == 3);
     mtouch_driver_fini(td);
     dev_full_axes = 0;
+    npackets = 0;
+
+    /* event-rate limit: moves inside the interval are merged, touch and release never */
+    td = mtouch_driver_init("stats=none,rate_us=1000");
+    assert(td && td->st.min_interval_us == 1000);
+    assert(got_funcs.set_event_rate(td, 200000) == 0);  /* mtouch asks for 200 ms */
+    touch(&td->q, 0, 1, 100, 100);
+    syn(&td->q);
+    for (int i = 1; i <= 5; i++) {
+        dev_send(&td->q, EV_ABS, ABS_MT_POSITION_X, 100 + i);
+        syn(&td->q);
+    }
+    push_pulse(PULSE_IRQ);
+    wait_packets(1);
+    while (__atomic_load_n(&td->st.coalesced, __ATOMIC_SEQ_CST) < 5)
+        usleep(1000);
+    assert(npackets == 1 && packets[0].d[0].x == 100);  /* the touch went out, 5 moves held */
+    usleep(210000);
+    push_pulse(PULSE_TICK);                             /* interval over: newest position */
+    wait_packets(2);
+    assert(packets[1].d[0].x == 105 && packets[1].seq == 6);
+    dev_send(&td->q, EV_ABS, ABS_MT_POSITION_X, 300);
+    syn(&td->q);
+    dev_send(&td->q, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    syn(&td->q);
+    push_pulse(PULSE_IRQ);
+    wait_packets(3);
+    assert(packets[2].down == 0 && td->st.coalesced == 6);  /* release not delayed */
+    {
+        char buf[2048];
+        stats_render(&td->st, buf, sizeof(buf));
+        assert(strstr(buf, "one frame per 200000 us") && strstr(buf, "coalesced   6"));
+    }
+    mtouch_driver_fini(td);
     npackets = 0;
 
     /* orientation options: swap, then invert, applied in get_coords */

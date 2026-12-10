@@ -15,6 +15,8 @@ struct tactile_stats {
     int      irq;           /* -1: polling only */
     uint64_t irqs, polls, events, frames, ignored;
     uint32_t max_down;
+    uint64_t coalesced;     /* move frames merged by the event-rate limit */
+    uint32_t min_interval_us;   /* current limit, 0 = off */
     uint64_t lat[LAT_BUCKETS];
     uint64_t lat_max_ns, lat_sum_ns;
     uint64_t start_ns;      /* mtouch_driver_init() entry to attach done */
