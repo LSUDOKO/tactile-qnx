@@ -34,6 +34,7 @@ HOSTCFLAGS := -O1 -g -Wall -Wextra -Werror -std=gnu11 -fsanitize=address,undefin
 test: build/host/test_vinput build/host/test_virtq
 	build/host/test_vinput
 	build/host/test_virtq
+	python3 host/gesture.py --unit
 
 build/host/test_%: tests/test_%.c $(CORE) src/*.h
 	mkdir -p build/host
