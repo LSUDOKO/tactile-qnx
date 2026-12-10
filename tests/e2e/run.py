@@ -30,14 +30,25 @@ FRAME = re.compile(r"FRAME (\d+) down=(\d+)((?: \d+:-?\d+,-?\d+)*)")
 
 
 def kernel_and_module():
-    kernel = os.environ.get("TACTILE_KERNEL", "/boot/vmlinuz-linux")
-    if not os.path.exists(kernel):
+    """Host kernel image and its virtio_input module path ("" if built in)."""
+    candidates = [os.environ.get("TACTILE_KERNEL"), "/boot/vmlinuz-linux",
+                  f"/boot/vmlinuz-{os.uname().release}"]
+    kernel = next((k for k in candidates if k and os.access(k, os.R_OK)), None)
+    if not kernel:
         return None, None
     out = subprocess.run(["file", "-b", kernel], capture_output=True, text=True).stdout
     m = re.search(r"version (\S+)", out)
     ver = m.group(1) if m else os.uname().release
     mods = glob.glob(f"/lib/modules/{ver}/kernel/drivers/virtio/virtio_input.ko*")
-    return kernel, (mods[0] if mods else None)
+    if mods:
+        return kernel, mods[0]
+    try:
+        with open(f"/lib/modules/{ver}/modules.builtin") as f:
+            if "virtio_input.ko" in f.read():
+                return kernel, ""
+    except OSError:
+        pass
+    return kernel, None
 
 
 def build_initramfs(work, module):
@@ -49,7 +60,9 @@ def build_initramfs(work, module):
                     os.path.join(ROOT, "tests/e2e/guest_init.c"), os.path.join(ROOT, "src/vinput.c")],
                    check=True)
     ko = os.path.join(root, "virtio_input.ko")
-    if module.endswith(".zst"):
+    if not module:
+        pass                                # built into the kernel
+    elif module.endswith(".zst"):
         subprocess.run(["zstd", "-q", "-d", "-f", module, "-o", ko], check=True)
     elif module.endswith(".xz"):
         subprocess.run(f"xz -dc '{module}' > '{ko}'", shell=True, check=True)
@@ -108,7 +121,7 @@ def scenarios():
 def main():
     qemu = shutil.which("qemu-system-x86_64")
     kernel, module = kernel_and_module()
-    if not (qemu and kernel and module and shutil.which("cpio")):
+    if not (qemu and kernel and module is not None and shutil.which("cpio")):
         print("e2e: skipped (needs qemu-system-x86_64, a Linux kernel and its virtio_input module)")
         return SKIP
     work = tempfile.mkdtemp(prefix="tactile-e2e-")

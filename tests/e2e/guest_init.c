@@ -70,7 +70,8 @@ int main(void)
     mount("sysfs", "/sys", "sysfs", 0, NULL);
     setvbuf(stdout, NULL, _IOLBF, 0);
 
-    if ((mod = open("/virtio_input.ko", O_RDONLY)) < 0 ||
+    /* no module file: the kernel has virtio_input built in */
+    if ((mod = open("/virtio_input.ko", O_RDONLY)) >= 0 &&
         syscall(SYS_finit_module, mod, "", 0) != 0)
         die("loading virtio_input.ko");
     if ((fd = find_touch(&nslots, name, sizeof(name))) < 0)
