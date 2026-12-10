@@ -99,12 +99,14 @@ the gesture, and read the file.
 The driver logs to slogger2, the QNX system logger:
 
 ```sh
-slog2info -b tactile
+slog2info -b tactile          # or: slog2info | grep tactile:
 ```
 
-It registers a buffer set named `tactile`. If `mtouch` has already registered
-its own, the messages are in `mtouch`'s buffer set instead; plain `slog2info`
-shows both. If slogger2 cannot be reached, messages go to `mtouch`'s stderr.
+The driver is a library inside `mtouch`, so it uses `mtouch`'s own slogger2
+buffer when there is one; each line then starts with `tactile:` and
+`slog2info | grep tactile:` finds them. Otherwise it registers a buffer set
+named `tactile`. If slogger2 cannot be reached, messages go to `mtouch`'s
+stderr.
 
 | Severity | Used for |
 |---|---|
@@ -112,7 +114,7 @@ shows both. If slogger2 cannot be reached, messages go to `mtouch`'s stderr.
 | `ERROR` | Start-up failed, or the device asked for a reset. |
 | `WARNING` | Running in a reduced way: priority refused, interrupt not available, stats file not registered. |
 | `INFO` | The ready line with device name, slots, surface, interrupt and start time. |
-| `DEBUG1` | One line per frame, with `verbose=1`. |
+| `DEBUG1` | One line per frame, with `verbose=1`. In `mtouch`'s own buffer these lines also need `mtouch -v`, because the buffer's verbosity is `mtouch`'s. |
 
 ## Tracing
 

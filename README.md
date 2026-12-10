@@ -51,7 +51,7 @@ Tactile closes that gap with a real driver, not a simulator:
 | Latency histogram with p50/p99, from interrupt to `process_packet` return, using `ClockCycles()` | `deliver()`, `src/stats.c` |
 | Live statistics at `/dev/tactile/stats` (resource manager); `echo reset` clears them | `stats_serve()` in `src/stats.c` |
 | In-place recovery when the device asks for a reset, lifting stuck touches first | `recover()`, `vpci_reinit()` |
-| Logging through slogger2 (`slog2info -b tactile`), with a stderr fallback | `src/log.c` |
+| Logging through slogger2 (`slog2info`), with a stderr fallback | `src/log.c` |
 | Optional kernel trace event per packet for `tracelogger` and the System Profiler (`trace=1`) | `deliver()` |
 | Fault injection (`fault=N`) and a supervisor that restarts `mtouch` and measures recovery | `tools/tactile-guard.c` |
 | Least-privilege security policy type `mtouch_tactile_t` | `target/secpol-tactile.txt` |

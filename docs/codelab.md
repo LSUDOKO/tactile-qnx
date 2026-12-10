@@ -255,7 +255,7 @@ loops run at priority 10, and a touch at priority 21 preempts them.
 Two more things worth trying here:
 
 ```sh
-slog2info -b tactile                    # the driver's log lines
+slog2info | grep -i tactile             # the driver's log lines
 echo reset > /dev/tactile/stats         # clear the counters before a measurement
 ```
 
