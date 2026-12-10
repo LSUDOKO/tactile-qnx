@@ -1,0 +1,182 @@
+# Tactile reference
+
+Everything you can set, read or run. For a guided first run, see
+[codelab.md](codelab.md).
+
+## Driver options
+
+Set them in the `options =` line of the `mtouch` config, comma separated.
+`install.sh` puts the config at `/data/tactile/etc/mtouch-tactile.conf`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `index=N` | 0 | Which virtio-input touch device to use, counting from 0. |
+| `prio=N` | 21 | Priority of the receive thread (`SCHED_FIFO`). If the priority is refused, the driver logs a warning and runs at `mtouch`'s priority. |
+| `poll=MS` | 0 | Poll every MS milliseconds and do not use the interrupt. With 0 the driver waits for the interrupt and also polls every 20 ms as a safety net. |
+| `rate_us=N` | 0 | Deliver at most one move frame every N microseconds. A touch or a release is never delayed. Moves inside the interval are merged, so the newest position is the one delivered. |
+| `stats=PATH` | `/dev/tactile/stats` | Where to register the stats file. `none` turns it off. |
+| `swap_xy=1` | off | Swap the axes, for a panel mounted sideways. Applied before the inversions. |
+| `invert_x=1`, `invert_y=1` | off | Mirror an axis. |
+| `trace=1` | off | Insert one kernel trace event per packet (see [Tracing](#tracing)). |
+| `verbose=1` | off | Log every frame to slogger2 at severity `DEBUG1`. |
+| `fault=N` | off | Crash on purpose after N frames, to demonstrate recovery. |
+
+`mtouch` can also change the event rate at run time through the Touch DDK
+(`min_event_interval` in the config, in microseconds). The driver advertises
+`MTOUCH_CAPABILITIES_RATE_SET` and applies the new interval at once.
+
+## What the driver reports to mtouch
+
+The driver reads the device's axis list at start and advertises only what
+the device has.
+
+| Device axis (evdev) | Touch DDK capability | Reported as |
+|---|---|---|
+| `ABS_MT_SLOT`, `ABS_MT_TRACKING_ID` | `CONTACT_ID`, `CONTACT_COUNT` | contact id = slot number |
+| `ABS_MT_POSITION_X/Y` | `COORDS` | device units from 0, after `swap_xy` / `invert_*` |
+| `ABS_MT_PRESSURE` | `PRESSURE` | device units from 0 |
+| `ABS_MT_TOUCH_MAJOR` | `WIDTH` | device units from 0 |
+| `ABS_MT_TOUCH_MINOR` | `HEIGHT` | device units from 0; equals the width when the device has no minor axis |
+| `ABS_MT_ORIENTATION` | `ORIENTATION` | device units from the axis minimum |
+| every frame | `SEQ_ID` | frame number, starting at 1 |
+
+QEMU's `virtio-multitouch-pci` has position only. The other axes matter when
+a host touchscreen is passed through with `virtio-input-host-pci`, or on
+another hypervisor's virtio-input device. `tactile-probe` prints the axes a
+device has.
+
+## The stats file
+
+```sh
+cat /dev/tactile/stats            # read
+echo reset > /dev/tactile/stats   # clear the counters (root only)
+```
+
+Layout (the numbers below are an example of the format, not a measurement):
+
+```
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  118
+polls       2
+events      1404
+frames      120
+ignored     0
+max_down    10
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    4200
+latency_us  mean 13.6 max 140.0  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 16 us, p99 < 32 us
+  <     16 us  100
+  <     32 us  19
+  <    256 us  1
+```
+
+| Field | Meaning |
+|---|---|
+| `irq` | Interrupt line in use, or `-1 (polling)`. |
+| `interrupts`, `polls` | Wake-ups by interrupt, and timer polls that found events. |
+| `events`, `frames` | Raw virtio-input events read, and packets given to `mtouch`. |
+| `ignored` | Events the parser skipped (for example `BTN_TOUCH`). Not cleared by `reset`. |
+| `max_down` | Most fingers down at once. |
+| `event_rate` | Current rate limit. |
+| `coalesced` | Move frames merged by the rate limit. |
+| `resets` | Device resets the driver recovered from. Not cleared by `reset`. |
+| `start_us` | Time from `mtouch_driver_init()` entry to ready. |
+| `latency_us` | Time from the interrupt pulse being received to `mtouch_driver_process_packet()` returning, measured with `ClockCycles()`. |
+| `percentile` | Upper bound of the histogram bucket that holds the 50th and 99th percentile. |
+| histogram | One line per power-of-two bucket that has samples. |
+
+To compare two conditions (for example idle and loaded), write `reset`, run
+the gesture, and read the file.
+
+## Logging
+
+The driver logs to slogger2, the QNX system logger:
+
+```sh
+slog2info -b tactile
+```
+
+It registers a buffer set named `tactile`. If `mtouch` has already registered
+its own, the messages are in `mtouch`'s buffer set instead; plain `slog2info`
+shows both. If slogger2 cannot be reached, messages go to `mtouch`'s stderr.
+
+| Severity | Used for |
+|---|---|
+| `CRITICAL` | The driver is about to stop: fault injection, or a device reset that failed. |
+| `ERROR` | Start-up failed, or the device asked for a reset. |
+| `WARNING` | Running in a reduced way: priority refused, interrupt not available, stats file not registered. |
+| `INFO` | The ready line with device name, slots, surface, interrupt and start time. |
+| `DEBUG1` | One line per frame, with `verbose=1`. |
+
+## Tracing
+
+With `trace=1` the driver inserts a kernel trace event for every packet,
+using `trace_logi()`: class `USER`, event code `_NTO_TRACE_USERFIRST + 100`,
+first value the frame number, second value the latency in microseconds.
+Capture a trace with `tracelogger` and open it in the IDE's System Profiler,
+or print it with `traceprinter`, where the events are labelled `USREVENT`.
+This shows each touch packet on the same timeline as the scheduler, so you
+can see what ran between the interrupt and the app.
+
+## Recovery
+
+| What happens | What the driver does |
+|---|---|
+| The device sets `DEVICE_NEEDS_RESET` (virtio spec 2.1.2) | Lifts every finger so no touch stays stuck, resets and re-initialises the device, and carries on. Counted in `resets`. Checked on every timer tick. |
+| Re-initialising fails | Logs at `CRITICAL` and exits, so the supervisor restarts `mtouch`. |
+| The driver crashes | Only the `mtouch` process dies. `tactile-guard` restarts it and logs the time until the stats file is back. |
+| The interrupt never fires | The timer poll delivers the events. `polls` counts them. |
+
+## Tools on the target
+
+| Tool | Use |
+|---|---|
+| `tactile-probe [-d index] [-n frames] [-p]` | Finds the device without `mtouch`, prints its name, axes and live events. `-p` polls instead of using the interrupt. Stop `mtouch` first: the device has one owner. |
+| `tactile-guard -w PATH -l LOG -- command...` | Runs a command, restarts it when it dies, and logs how long each recovery took. |
+| `tactile-verify [-f path] [-t seconds] [-q]` | Reads `mtouch`'s event stream (`mtouch -r`) and prints one line per finished gesture. |
+| `fingerpaint` | Screen app: one coloured trail per finger; five fingers clear the canvas. |
+| `start-tactile.sh [fault]` | Starts `mtouch` with Tactile under `tactile-guard`. |
+| `load.sh start\|stop` | Busy loops on every CPU, below the driver's priority. |
+
+## Tools on the host
+
+```sh
+host/run-qemu.sh [--dry-run] <image-dir>      # boot a QNX image with a touch device
+host/gesture.py tap|swipe|pinch|rotate|fingers|circle [options]
+host/gesture.py --play FILE [--repeat N]      # play a gesture script
+host/gesture.py pinch --save FILE             # write a built-in gesture as a script
+tests/qnx/verify-gestures.sh                  # play six gestures, check what mtouch saw
+```
+
+### Gesture scripts
+
+A script is a JSON file a person or a UI test can write:
+
+```json
+{"interval": 0.016, "frames": [
+  {"0": [0.45, 0.5], "1": [0.55, 0.5]},
+  {"0": [0.38, 0.5], "1": [0.62, 0.5]},
+  {"0": [0.28, 0.5]}
+]}
+```
+
+Each frame lists the fingers that are down, as slot number to `[x, y]` in
+fractions of the surface. A finger that appears is put down, one that stays
+is moved, one that is missing is lifted, and whatever is left at the end is
+lifted. `interval` is the time between frames in seconds. Examples are in
+[`host/gestures/`](../host/gestures/).
+
+## Packaging
+
+```sh
+make dist      # build/tactile-<version>-<arch>.tar.gz
+```
+
+Copy the archive to the target, unpack it, and run `sh install.sh .` in the
+unpacked folder. Set `PREFIX` to install somewhere other than `/data/tactile`.
