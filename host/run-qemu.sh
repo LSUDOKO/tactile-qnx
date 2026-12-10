@@ -1,22 +1,27 @@
 #!/bin/sh
-# Boot a QNX 8.0 x86_64 QEMU image with a virtio multitouch screen.
+# Boot a QNX 8.0 x86_64 QEMU image with a virtio multitouch device.
 #
-#   host/run-qemu.sh <image-dir>        image-dir is mkqnximage's output/ folder
-#                                       (an IFS file and a disk image)
+#   host/run-qemu.sh <image-dir>        image-dir is the output/ folder of
+#                                       host/make-image.sh (or of mkqnximage)
 #   host/run-qemu.sh --dry-run <dir>    print the QEMU command only
 #
 # Then, from another terminal:
 #   ssh -p 2222 root@localhost                      shell on the guest
 #   host/gesture.py pinch                           scripted gestures over QMP
+#   host/vncshot.py localhost:5900 screen.png       a picture of the QNX display
+#   vncviewer localhost:5900                        the QNX display, live
 #
-# Touch the QEMU window with a touchscreen, or use gesture.py: both reach the
-# guest through virtio-multitouch-pci. Environment overrides:
-#   TACTILE_DISPLAY   QEMU -display value     (default: sdl,gl=on, or gtk,gl=on)
-#   TACTILE_GPU       graphics device         (default: virtio-vga-gl)
-#   TACTILE_QMP       QMP socket path         (default: /tmp/tactile-qmp.sock)
-#   TACTILE_SSH_PORT  host port for guest ssh (default: 2222)
-#   TACTILE_SLOT      PCI slot for the touch device (default: 4; its INTx then
-#                     lands on a line QNX's QEMU image delivers, see docs)
+# QEMU's own window is not used: QNX SDP 8.0 has no VirtIO display driver in
+# the free licence's packages, so Screen runs on its virtual display inside the
+# guest and QNX's VNC server (port 5900 in the guest) shows it.
+#
+# Environment overrides:
+#   TACTILE_QMP       QMP socket path          (default: /tmp/tactile-qmp.sock)
+#   TACTILE_SSH_PORT  host port for guest ssh  (default: 2222)
+#   TACTILE_VNC_PORT  host port for guest VNC  (default: 5900)
+#   TACTILE_SLOT      PCI slot for the touch device (default: 4)
+#   TACTILE_GPU       add a QEMU display device, with TACTILE_DISPLAY as its
+#                     -display value (for images that do have a display driver)
 set -eu
 
 dry=0
@@ -34,16 +39,8 @@ case "$disk" in
 esac
 qmp=${TACTILE_QMP:-/tmp/tactile-qmp.sock}
 port=${TACTILE_SSH_PORT:-2222}
-gpu=${TACTILE_GPU:-virtio-vga-gl}
+vnc=${TACTILE_VNC_PORT:-5900}
 slot=${TACTILE_SLOT:-4}
-
-if [ -z "${TACTILE_DISPLAY:-}" ]; then
-    if qemu-system-x86_64 -display help 2>/dev/null | grep -q '^sdl'; then
-        TACTILE_DISPLAY=sdl,gl=on
-    else
-        TACTILE_DISPLAY=gtk,gl=on
-    fi
-fi
 accel=tcg
 [ -w /dev/kvm ] && accel=kvm
 
@@ -51,26 +48,28 @@ set -- qemu-system-x86_64 \
     -accel "$accel" -cpu max -smp 2 -m 2G \
     -kernel "$ifs" \
     -drive "file=$disk,format=$dfmt,if=ide" \
-    -netdev "user,id=net0,hostfwd=tcp::$port-:22" -device virtio-net-pci,netdev=net0 \
-    -device "$gpu" -display "$TACTILE_DISPLAY" \
+    -netdev "user,id=net0,hostfwd=tcp::$port-:22,hostfwd=tcp::$vnc-:5900" -device virtio-net-pci,netdev=net0 \
     -device "virtio-multitouch-pci,addr=$slot,disable-legacy=on" \
     -device virtio-rng-pci \
     -qmp "unix:$qmp,server=on,wait=off" \
     -serial mon:stdio
+if [ -n "${TACTILE_GPU:-}" ]; then
+    set -- "$@" -device "$TACTILE_GPU" -display "${TACTILE_DISPLAY:-sdl,gl=on}"
+else
+    set -- "$@" -display none
+fi
 
 if [ $dry -eq 1 ]; then
     echo "$@"
     exit 0
 fi
-if ! qemu-system-x86_64 -device help 2>/dev/null | grep -q "\"$gpu\""; then
-    echo "run-qemu.sh: this QEMU has no $gpu device. On Arch: pacman -S qemu-hw-display-virtio-gpu qemu-hw-display-virtio-gpu-gl qemu-hw-display-virtio-vga qemu-hw-display-virtio-vga-gl qemu-ui-sdl qemu-ui-opengl" >&2
-    echo "  qemu-ui-sdl qemu-ui-opengl; elsewhere install your distro's QEMU virtio-gpu/OpenGL packages." >&2
-    echo "  Or set TACTILE_GPU=VGA TACTILE_DISPLAY=none for a headless run (no Screen output)." >&2
+if [ -n "${TACTILE_GPU:-}" ] && ! qemu-system-x86_64 -device help 2>/dev/null | grep -q "\"$TACTILE_GPU\""; then
+    echo "run-qemu.sh: this QEMU has no $TACTILE_GPU device (unset TACTILE_GPU to run without one)" >&2
     exit 1
 fi
 for f in "$ifs" "$disk"; do
-    [ -f "$f" ] || { echo "run-qemu.sh: $f not found (build an image with mkqnximage, see docs/codelab.md)" >&2; exit 1; }
+    [ -f "$f" ] || { echo "run-qemu.sh: $f not found (build an image with host/make-image.sh, see docs/codelab.md)" >&2; exit 1; }
 done
 rm -f "$qmp"
-echo "tactile: QMP at $qmp, guest ssh at localhost:$port"
+echo "tactile: QMP at $qmp, guest ssh at localhost:$port, QNX display (VNC) at localhost:$vnc"
 exec "$@"
