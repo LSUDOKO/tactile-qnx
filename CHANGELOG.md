@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.0
+
+Brand, proof and the demo film.
+
+- Logo, banner and brand notes (`docs/img/logo*.svg`, `docs/img/banner.png`, `docs/brand.md`).
+- Architecture drawn in Excalidraw, with its editable source (`docs/img/architecture.excalidraw`).
+- README: a step-by-step walk-through with terminal screenshots (made with `freeze`), animations of
+  the real gestures, the crash recovery, the AI agent and the boot, and the myQNX licence page.
+- `host/vncrec.py`: records the QNX display to an mp4 over VNC at real speed. `host/vncshot.py`
+  shares its connection code.
+- The demo film (`docs/video/tactile-demo.mp4`), its shot list (`docs/video-script.md`) and the
+  script that synthesises its soundtrack (`docs/film/make_audio.py`).
+- `fingerpaint` draws every waiting event before it posts the window. Posting after each event let
+  Screen's queue back up, and with several fingers moving every 16 ms the app missed touches and
+  releases.
+- `tests/qnx/latency-report.sh` finds `load.sh` on the image built by `make-image.sh`; before, the
+  report stopped after the idle block.
+- The MCP server reports its real version.
+- Measured numbers updated to the saved run: 67 µs idle, 74 µs with both CPUs 98% busy, recovery
+  from a crash in 7 to 12 ms.
+
 ## 0.5.0
 
 First release that has run on QNX 8.0. Built with QNX SDP 8.0 and tested in a

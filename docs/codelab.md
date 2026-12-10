@@ -252,7 +252,7 @@ tests/qnx/latency-report.sh
 
 On a priority-scheduled kernel the histogram should barely move: the busy
 loops run at priority 10, and a touch at priority 21 preempts them. On the
-author's machine: mean 58 µs idle, mean 64 µs with both CPUs 99% busy.
+author's machine: mean 67 µs idle, mean 74 µs with both CPUs 98% busy.
 
 Two more things worth trying here:
 
@@ -279,7 +279,7 @@ cat /tmp/tactile-guard.log  # after playing a few gestures from the host:
 `fault=300` makes the driver raise `SIGSEGV` after 300 frames. Only the
 `mtouch` process dies; Screen and `fingerpaint` keep running. `tactile-guard`
 restarts `mtouch` and logs how long it took until `/dev/tactile/stats` was
-back: about 7 ms on the author's machine. This is the microkernel argument
+back: 7 to 12 ms on the author's machine. This is the microkernel argument
 for user-space drivers, measured.
 
 One detail for app writers: when the driver process dies, Screen sends apps a

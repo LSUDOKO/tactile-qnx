@@ -96,8 +96,16 @@ These target the "Best Use of QNX-specific Technologies" prize.
 - [x] 9.2 `tactile-probe` on QNX: 53 of 53 frames, interrupt mode.
 - [x] 9.3 Driver inside `mtouch`: four fixes found with core dumps (OCB allocator, `get_seq_id` without a packet, per-event sequence ids, zeroed params).
 - [x] 9.4 Screen without a display driver: virtual display, `vncserv`, `host/vncshot.py`, `host/make-image.sh`.
-- [x] 9.5 `tests/qnx/verify-gestures.sh` PASS; `tests/qnx/latency-report.sh` idle and loaded; crash recovery about 7 ms; rate limit; MCP server against the guest.
+- [x] 9.5 `tests/qnx/verify-gestures.sh` PASS; `tests/qnx/latency-report.sh` idle and loaded; crash recovery 7 to 12 ms; rate limit; MCP server against the guest.
 - [ ] 9.6 Still to run on QNX: mmio transport, optional axes, device-reset recovery, security policy, `tracelogger`.
+
+## Phase 10: brand, proof and the demo film (2026-12-11)
+- [x] 10.1 Logo, banner, brand notes; architecture in Excalidraw.
+- [x] 10.2 `host/vncrec.py`; real footage of every gesture, the crash recovery and the MCP agent.
+- [x] 10.3 Terminal screenshots with `freeze`, animations, README walk-through, licence screenshot.
+- [x] 10.4 `fingerpaint` no longer loses events under fast multi-finger input (measured before and after).
+- [x] 10.5 The demo film, 95 s, with a synthesised soundtrack (`docs/video/tactile-demo.mp4`).
+- [ ] 10.6 Upload the film to YouTube and submit on Devpost (text in `docs/devpost.md`).
 
 ## Stretch
 - [ ] Keyboard through `virtio-keyboard-pci`. Needs an io-hid registration API, which isn't documented for 8.0.
