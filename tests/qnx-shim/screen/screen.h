@@ -12,6 +12,7 @@ enum {
     SCREEN_PROPERTY_USAGE, SCREEN_PROPERTY_FORMAT, SCREEN_PROPERTY_RENDER_BUFFERS,
     SCREEN_PROPERTY_BUFFER_SIZE, SCREEN_PROPERTY_POINTER, SCREEN_PROPERTY_STRIDE,
     SCREEN_PROPERTY_TYPE, SCREEN_PROPERTY_TOUCH_ID, SCREEN_PROPERTY_POSITION,
+    SCREEN_PROPERTY_WINDOW, SCREEN_PROPERTY_OBJECT_TYPE,
 };
 enum {
     SCREEN_EVENT_CLOSE = 4, SCREEN_EVENT_MTOUCH_TOUCH = 100,
@@ -33,4 +34,6 @@ int screen_create_event(screen_event_t *pev);
 int screen_destroy_event(screen_event_t ev);
 int screen_get_event(screen_context_t ctx, screen_event_t ev, unsigned long long timeout);
 int screen_get_event_property_iv(screen_event_t ev, int pname, int *param);
+int screen_get_event_property_pv(screen_event_t ev, int pname, void **param);
+enum { SCREEN_OBJECT_TYPE_DEVICE = 3, SCREEN_OBJECT_TYPE_WINDOW = 8 };
 #endif

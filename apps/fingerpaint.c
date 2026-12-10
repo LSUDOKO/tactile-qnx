@@ -110,14 +110,41 @@ int main(int argc, char **argv)
     for (;;) {
         int type, id, pos[2], rect[4];
 
-        if (screen_get_event(ctx, ev, ~0ull) != 0)
+        if (screen_get_event(ctx, ev, ~0ull) != 0) {
+            perror("fingerpaint: screen_get_event");
             break;
+        }
         screen_get_event_property_iv(ev, SCREEN_PROPERTY_TYPE, &type);
-        if (type == SCREEN_EVENT_CLOSE)
-            break;
-        if (type != SCREEN_EVENT_MTOUCH_TOUCH && type != SCREEN_EVENT_MTOUCH_MOVE &&
-            type != SCREEN_EVENT_MTOUCH_RELEASE)
+        if (type == SCREEN_EVENT_CLOSE) {
+            /*
+             * A close event is not always about our window. When the touch
+             * driver's process dies, Screen reports that its input device
+             * closed; quitting on that would make the app die with the
+             * driver (it did, on QNX 8.0, before this check).
+             */
+            int obj = -1;
+            screen_window_t closed = NULL;
+
+            screen_get_event_property_iv(ev, SCREEN_PROPERTY_OBJECT_TYPE, &obj);
+            screen_get_event_property_pv(ev, SCREEN_PROPERTY_WINDOW, (void **)&closed);
+            if (obj == SCREEN_OBJECT_TYPE_WINDOW && closed == win)
+                break;
+            if (verbose) {
+                printf("close event for object type %d: not our window, carrying on\n", obj);
+                fflush(stdout);
+            }
+            /* fingers that were down will never be released by the dead driver */
+            memset(fingers, 0, sizeof(fingers));
             continue;
+        }
+        if (type != SCREEN_EVENT_MTOUCH_TOUCH && type != SCREEN_EVENT_MTOUCH_MOVE &&
+            type != SCREEN_EVENT_MTOUCH_RELEASE) {
+            if (verbose) {
+                printf("event type %d\n", type);
+                fflush(stdout);
+            }
+            continue;
+        }
         screen_get_event_property_iv(ev, SCREEN_PROPERTY_TOUCH_ID, &id);
         screen_get_event_property_iv(ev, SCREEN_PROPERTY_POSITION, pos);
         id = ((id % MAX_IDS) + MAX_IDS) % MAX_IDS;
