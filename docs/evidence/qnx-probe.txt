@@ -1,0 +1,50 @@
+First run of Tactile's code on QNX 8.0 (QEMU 11.1.3, KVM, -device virtio-multitouch-pci).
+Image: mkqnximage --type=qemu --arch=x86_64 --graphics=no, booted with host/run-qemu.sh.
+
+# uname -a
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+
+# pci-tool -v | grep 1af4     (QNX PCI server: net, input, rng)
+	vid/did: 1af4/1000
+	vid/did: 1af4/1052
+	vid/did: 1af4/1005
+
+# tactile-probe -n 3        (host: gesture.py tap 0.5 0.5; gesture.py swipe --fingers 2)
+device  QEMU Virtio MultiTouch
+irq     11
+  ABS_MT_SLOT          min 0 max 10
+  ABS_MT_TRACKING_ID   min 0 max 10
+  ABS_MT_POSITION_X    min 0 max 32767
+  ABS_MT_POSITION_Y    min 0 max 32767
+queue   64 buffers; touch the QEMU window (Ctrl-C to stop)
+mode    interrupt pulse
+  ABS_MT_SLOT        0
+  ABS_MT_TRACKING_ID 0
+  ABS_MT_POSITION_X  16384
+  ABS_MT_POSITION_Y  16384
+  SYN_REPORT         0
+frame 1: 1 down  [slot 0 id 0 16384,16384]
+  ABS_MT_SLOT        0
+  ABS_MT_TRACKING_ID -1
+  SYN_REPORT         0
+frame 2: 0 down
+  ABS_MT_SLOT        0
+  ABS_MT_TRACKING_ID 0
+  ABS_MT_POSITION_X  15400
+  ABS_MT_POSITION_Y  16384
+  ABS_MT_SLOT        1
+  ABS_MT_TRACKING_ID 1
+  ABS_MT_POSITION_X  17367
+  ABS_MT_POSITION_Y  16384
+  SYN_REPORT         0
+frame 3: 2 down  [slot 0 id 0 15400,16384]  [slot 1 id 1 17367,16384]
+probe: 17 events, 3 frames, 0 ignored
+
+# tactile-probe -n 81       (host: tap, pinch, fingers --count 10, circle = 2 + 22 + 7 + 22 = 53 frames sent)
+device  QEMU Virtio MultiTouch
+irq     11
+queue   64 buffers; touch the QEMU window (Ctrl-C to stop)
+mode    interrupt pulse
+frames received: 53
+most fingers down in one frame: 10
+frame 25: 10 down  [slot 0 id 0 3277,16384]  [slot 1 id 1 6189,19141]  [slot 2 id 2 9102,19363]  [slot 3 id 3 12015,16846]  [slot 4 id 4 14927,13904]  [slot 5 id 5 17840,13241]  [slot 6 id 6 20752,15468]  [slot 7 id 7 23665,18536]  [slot 8 id 8 26578,19625]  [slot 9 id 9 29490,17734]
