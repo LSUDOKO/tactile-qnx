@@ -13,6 +13,9 @@
 #define VIRTIO_PCI_VENDOR       0x1af4
 #define VIRTIO_PCI_DID_INPUT    0x1052      /* 0x1040 + device id 18 */
 
+/* device status bit: the device hit an error and waits for a reset (spec 2.1) */
+#define VIRTIO_STATUS_NEEDS_RESET 0x40
+
 struct vpci {
     pci_bdf_t     bdf;
     pci_devhdl_t  hdl;
@@ -45,6 +48,13 @@ void vpci_driver_ok(struct vpci *d);
 uint8_t vpci_input_cfg(struct vpci *d, uint8_t select, uint8_t subsel, void *out, uint8_t outlen);
 
 void vpci_notify(struct vpci *d, uint16_t qidx);
+uint8_t vpci_status(struct vpci *d);
+
+/*
+ * Recover from VIRTIO_STATUS_NEEDS_RESET: reset the device, negotiate again
+ * and bring queue 0 back with fresh ring memory. Returns 0 on success.
+ */
+int  vpci_reinit(struct vpci *d, struct virtq *q, uint16_t max, uint32_t buflen);
 uint8_t vpci_read_isr(struct vpci *d);   /* reading acknowledges the INTx */
 void vpci_close(struct vpci *d);
 

@@ -211,6 +211,25 @@ void vpci_notify(struct vpci *d, uint16_t qidx)
     R16(d->notify, (unsigned)d->notify_off[qidx < 2 ? qidx : 0] * d->notify_mult) = qidx;
 }
 
+uint8_t vpci_status(struct vpci *d)
+{
+    return R8(d->common, CC_STATUS);
+}
+
+int vpci_reinit(struct vpci *d, struct virtq *q, uint16_t max, uint32_t buflen)
+{
+    if (vpci_init_device(d) != 0)               /* starts with a reset: the device lets go of the ring */
+        return -1;
+    if (d->qmem) {
+        munmap(d->qmem, d->qmem_len);
+        d->qmem = NULL;
+    }
+    if (vpci_setup_queue(d, 0, q, max, buflen) != 0)
+        return -1;
+    vpci_driver_ok(d);
+    return 0;
+}
+
 uint8_t vpci_read_isr(struct vpci *d)
 {
     return R8(d->isr, 0);
