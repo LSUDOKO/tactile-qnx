@@ -10,7 +10,9 @@ Set them in the `options =` line of the `mtouch` config, comma separated.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `index=N` | 0 | Which virtio-input touch device to use, counting from 0. |
+| `index=N` | 0 | Which virtio-input PCI device to use, counting from 0. |
+| `mmio=ADDR` | off | Use the virtio-mmio device whose registers are at this physical address, instead of PCI. See [Transports](#transports). |
+| `irq=N` | none | Interrupt of the mmio device. Without it the driver polls every 2 ms. |
 | `prio=N` | 21 | Priority of the receive thread (`SCHED_FIFO`). If the priority is refused, the driver logs a warning and runs at `mtouch`'s priority. |
 | `poll=MS` | 0 | Poll every MS milliseconds and do not use the interrupt. With 0 the driver waits for the interrupt and also polls every 20 ms as a safety net. |
 | `rate_us=N` | 0 | Deliver at most one move frame every N microseconds. A touch or a release is never delayed. Moves inside the interval are merged, so the newest position is the one delivered. |
@@ -24,6 +26,20 @@ Set them in the `options =` line of the `mtouch` config, comma separated.
 `mtouch` can also change the event rate at run time through the Touch DDK
 (`min_event_interval` in the config, in microseconds). The driver advertises
 `MTOUCH_CAPABILITIES_RATE_SET` and applies the new interval at once.
+
+## Transports
+
+| Transport | Where devices appear this way | How to select it |
+|---|---|---|
+| virtio-pci (modern) | QEMU x86 `q35` and `pc` machines: `-device virtio-multitouch-pci` | default; `index=N` picks among several |
+| virtio-mmio, version 2 | QEMU Arm `virt` and x86 `microvm`: `-device virtio-multitouch-device` with `-global virtio-mmio.force-legacy=false`; the QNX Hypervisor's `vdev virtio-input loc ADDR intr IRQ` | `mmio=ADDR,irq=N` |
+
+Both use the same virtqueue, parser and Touch DDK code. A version 1
+("legacy") mmio device is refused with a log line that says so.
+The mmio transport is tested against QEMU's device on `microvm`
+(`tests/e2e/mmio_init.c`); it has not been run on Arm or on the QNX
+Hypervisor yet. `tactile-probe -m ADDR [-i IRQ]` checks an mmio device
+without `mtouch`.
 
 ## What the driver reports to mtouch
 
@@ -139,9 +155,10 @@ can see what ran between the interrupt and the app.
 
 | Tool | Use |
 |---|---|
-| `tactile-probe [-d index] [-n frames] [-p]` | Finds the device without `mtouch`, prints its name, axes and live events. `-p` polls instead of using the interrupt. Stop `mtouch` first: the device has one owner. |
+| `tactile-probe [-d index \| -m ADDR [-i IRQ]] [-n frames] [-p]` | Finds the device without `mtouch`, prints its name, axes and live events. `-p` polls instead of using the interrupt. Stop `mtouch` first: the device has one owner. |
 | `tactile-guard -w PATH -l LOG -- command...` | Runs a command, restarts it when it dies, and logs how long each recovery took. |
 | `tactile-verify [-f path] [-t seconds] [-q]` | Reads `mtouch`'s event stream (`mtouch -r`) and prints one line per finished gesture. |
+| `tactile-verify -o FILE -s WxH` | Also records the session as a gesture script with timing. `-s` is the size of the touch area as `mtouch` reports it. Works with any touch driver, so a session can be recorded on a real panel. Ctrl-C ends the recording. |
 | `fingerpaint` | Screen app: one coloured trail per finger; five fingers clear the canvas. |
 | `start-tactile.sh [fault]` | Starts `mtouch` with Tactile under `tactile-guard`. |
 | `load.sh start\|stop` | Busy loops on every CPU, below the driver's priority. |
@@ -153,8 +170,35 @@ host/run-qemu.sh [--dry-run] <image-dir>      # boot a QNX image with a touch de
 host/gesture.py tap|swipe|pinch|rotate|fingers|circle [options]
 host/gesture.py --play FILE [--repeat N]      # play a gesture script
 host/gesture.py pinch --save FILE             # write a built-in gesture as a script
+host/tactile_mcp.py --qmp SOCKET              # MCP server for AI agents (stdio)
 tests/qnx/verify-gestures.sh                  # play six gestures, check what mtouch saw
+tests/qnx/latency-report.sh                   # idle and loaded latency into docs/evidence/
 ```
+
+### MCP server for AI agents
+
+`host/tactile_mcp.py` speaks the Model Context Protocol over stdio and talks
+to the guest through QEMU's QMP socket. It needs only Python's standard
+library. Register it with an MCP client:
+
+```json
+{"mcpServers": {"tactile": {"command": "python3",
+  "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock"]}}}
+```
+
+| Tool | What it does |
+|---|---|
+| `screenshot` | The guest display as a PNG (QMP `screendump`). |
+| `tap`, `long_press` | One finger at `x`, `y`. |
+| `swipe` | From `x1,y1` to `x2,y2` with 1 to 10 fingers. |
+| `pinch`, `rotate` | Two fingers around a centre. |
+| `play_script` | Any multi-finger gesture, as script frames. |
+| `driver_stats` | The driver's stats file, read over ssh. Set `TACTILE_SSH`, for example `ssh -p 2222 root@localhost`, where the server runs. |
+
+Coordinates are fractions of the screen, `0,0` at the top left. Bad input
+comes back as a tool error the agent can read and correct; nothing is sent
+to the guest in that case. The touches travel the same path as a finger:
+QEMU's device, the Tactile driver, `mtouch`, Screen, the app.
 
 ### Gesture scripts
 
@@ -173,6 +217,10 @@ fractions of the surface. A finger that appears is put down, one that stays
 is moved, one that is missing is lifted, and whatever is left at the end is
 lifted. `interval` is the time between frames in seconds. Examples are in
 [`host/gestures/`](../host/gestures/).
+
+A recorded script also has `"times"`: one entry per frame, in milliseconds
+from the start. Playback then keeps the recorded rhythm; a pause longer than
+5 seconds is shortened to 5.
 
 ## Packaging
 
