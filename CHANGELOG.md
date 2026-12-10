@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.5.0
+
+First release that has run on QNX 8.0. Built with QNX SDP 8.0 and tested in a
+QEMU guest; logs in `docs/evidence/`.
+
+Fixed (each found on QNX with a core dump)
+- Stats file: own OCB allocation. `mtouch` overrides `iofunc_ocb_calloc()`,
+  and the first open of `/dev/tactile/stats` crashed `mtouch`.
+- `get_seq_id`: the library passes no packet; the first touch crashed.
+- Sequence ids are now one per event, rising.
+- `mtouch_driver_params_t` is zeroed; it has undocumented fields.
+- `fingerpaint` no longer quits when the touch device closes (a driver crash
+  used to take the app down with it).
+- PCI command bits are defined locally; `<pci/pci.h>` does not name them.
+- `load.sh` counts CPUs correctly.
+
+Added
+- `host/make-image.sh`: a QNX image with Screen's virtual display, `vncserv`,
+  `mtouch` and Tactile started at boot.
+- `host/vncshot.py`: a PNG of the QNX display from its VNC server.
+- `tactile-guard -d` for commands that put themselves in the background.
+- MCP server `--vnc`: screenshots from the guest's VNC server.
+- `tests/qnx/verify-gestures.sh` checks through a Screen app.
+
+Changed
+- `host/run-qemu.sh` uses no QEMU display by default and forwards VNC.
+
 ## 0.4.0
 
 Added

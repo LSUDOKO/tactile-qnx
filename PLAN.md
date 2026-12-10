@@ -61,7 +61,8 @@ These target the "Best Use of QNX-specific Technologies" prize.
 - [x] 6.2 `docs/codelab.md`: "Your first QNX 8.0 touch driver with the Touch DDK on QEMU", for the codelab prize.
 - [x] 6.3 `docs/video-script.md`: a 2:50 demo plan.
 - [x] 6.7 Architecture diagram: `docs/img/architecture.{html,svg,png}`.
-- [ ] 6.4 Build on QNX SDP 8.0, run every `[~]` check, save logs to `docs/evidence/`, record the video.
+- [x] 6.4 Built with QNX SDP 8.0 and run on QNX 8.0 in QEMU; logs in `docs/evidence/` (`qnx-build`, `qnx-probe`, `qnx-mtouch`, `qnx-verify-gestures`, `qnx-latency`, `qnx-recovery`). Phases 2, 3 and 4 are verified by these runs, except the security policy (4.4), which is not applied yet.
+- [ ] 6.8 Record the video.
 - [x] 6.5 Public GitHub repo with topics and tags.
 - [ ] 6.6 Submit on Devpost before **15 Dec 2026, 2:00 PM ET**.
 
@@ -89,6 +90,14 @@ These target the "Best Use of QNX-specific Technologies" prize.
 - [x] 8.3 Session recording (`tactile-verify -o`) and timed replay (`gesture.py --play`).
   - Check: `tests/test_record.py`.
 - [~] 8.4 `tests/qnx/latency-report.sh` (syntax-checked; needs a QNX guest).
+
+## Phase 9: first runs on QNX 8.0 (2026-12-11)
+- [x] 9.1 Build with `qcc`: two fixes (PCI command bit names, a missing include).
+- [x] 9.2 `tactile-probe` on QNX: 53 of 53 frames, interrupt mode.
+- [x] 9.3 Driver inside `mtouch`: four fixes found with core dumps (OCB allocator, `get_seq_id` without a packet, per-event sequence ids, zeroed params).
+- [x] 9.4 Screen without a display driver: virtual display, `vncserv`, `host/vncshot.py`, `host/make-image.sh`.
+- [x] 9.5 `tests/qnx/verify-gestures.sh` PASS; `tests/qnx/latency-report.sh` idle and loaded; crash recovery about 7 ms; rate limit; MCP server against the guest.
+- [ ] 9.6 Still to run on QNX: mmio transport, optional axes, device-reset recovery, security policy, `tracelogger`.
 
 ## Stretch
 - [ ] Keyboard through `virtio-keyboard-pci`. Needs an io-hid registration API, which isn't documented for 8.0.
