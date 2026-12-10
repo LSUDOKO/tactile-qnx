@@ -1,0 +1,53 @@
+Tactile inside mtouch on QNX 8.0 (QEMU 11.1.3, KVM, -device virtio-multitouch-pci).
+Screen runs on its built-in virtual display (1280x768, software rendering); the picture
+docs/img/qnx-fingerpaint.png was captured from QNX's vncserv with host/vncshot.py.
+
+# slog2info   (driver start, in its own buffer set, and mtouch loading it)
+Dec 10 19:27:44.783                 mtouch.5488662                 slog    100  libinputevents[INFO]: Attaching mtouch driver
+Dec 10 19:27:44.783                tactile.5488662               driver*     0  'QEMU Virtio MultiTouch' ready: 11 slots, 32768x32768, irq 11, started in 2506 us
+Dec 10 19:27:44.783                 mtouch.5488662                 slog    200  touch_display[INFO]: loaded mtouch module virtio...
+Dec 10 19:27:44.784                 mtouch.5488662                 slog    200  mtouch[INFO]: attached to mtouch0
+
+# pidin -p mtouch   (thread 3 is the driver's receive thread: priority 21, FIFO)
+     pid tid name                         prio STATE          Blocked                     
+ 5488662   1 data/qnxbits/bin/mtouch       10r REPLY          5468181                     
+ 5488662   2 data/qnxbits/bin/mtouch       10r RECEIVE        3                           
+ 5488662   3 data/qnxbits/bin/mtouch       21f RECEIVE        2                           
+ 5488662   4 data/qnxbits/bin/mtouch      254i INTR                                       
+ 5488662   5 data/qnxbits/bin/mtouch       10r RECEIVE        1                           
+ 5488662   6 data/qnxbits/bin/mtouch       21r CONDVAR        (0x39a68ca968)              
+
+# host: circle (62 frames), 3-finger swipe (22), pinch (22), rotate (22), 4-finger swipe (22) = 150 frames sent
+# cat /dev/tactile/stats
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  150
+polls       1
+events      1342
+frames      150
+ignored     0
+max_down    4
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    2506
+latency_us  mean 83.2 max 265.1  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 128 us, p99 < 256 us
+  <     32 us  1
+  <     64 us  52
+  <    128 us  82
+  <    256 us  14
+  <    512 us  1
+
+# fingerpaint -v   (a Screen application; events counted from its log)
+touch events:   12   (1 + 3 + 2 + 2 + 4 = 12 fingers put down)
+move events:    280  (60 + 3x20 + 2x20 + 2x20 + 4x20 = 280)
+release events: 12
+
+# first events of the 4-finger swipe as the app saw them
+touch   id 0 at 12,652
+touch   id 1 at 89,652
+touch   id 2 at 166,652
+touch   id 3 at 243,652
