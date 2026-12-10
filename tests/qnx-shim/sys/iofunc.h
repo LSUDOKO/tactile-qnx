@@ -5,7 +5,20 @@
 #include <sys/neutrino.h>
 
 typedef struct _resmgr_context { rcvid_t rcvid; } resmgr_context_t;
-typedef struct _iofunc_attr { mode_t mode; } iofunc_attr_t;
+struct _iofunc_attr;
+struct _iofunc_ocb;
+#define IOFUNC_ATTR_T struct _iofunc_attr
+#define IOFUNC_OCB_T  struct _iofunc_ocb
+typedef struct _iofunc_funcs {
+    unsigned nfuncs;
+    IOFUNC_OCB_T *(*ocb_calloc)(resmgr_context_t *ctp, IOFUNC_ATTR_T *attr);
+    void (*ocb_free)(IOFUNC_OCB_T *ocb);
+    int (*attr_lock)(IOFUNC_ATTR_T *attr);
+    int (*attr_unlock)(IOFUNC_ATTR_T *attr);
+} iofunc_funcs_t;
+#define _IOFUNC_NFUNCS ((sizeof(iofunc_funcs_t) - sizeof(unsigned)) / sizeof(void *))
+typedef struct _iofunc_mount { uint32_t flags; uint32_t conf; iofunc_funcs_t *funcs; } iofunc_mount_t;
+typedef struct _iofunc_attr { iofunc_mount_t *mount; mode_t mode; } iofunc_attr_t;
 typedef struct _iofunc_ocb { iofunc_attr_t *attr; off64_t offset; } iofunc_ocb_t;
 #define RESMGR_OCB_T iofunc_ocb_t
 

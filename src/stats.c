@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/iofunc.h>
 #include <sys/dispatch.h>
@@ -146,6 +147,27 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     return _RESMGR_NPARTS(0);
 }
 
+/*
+ * Our own OCB allocation. This is required, not a nicety: the mtouch
+ * executable defines iofunc_ocb_calloc() and iofunc_ocb_free() itself, for
+ * its /dev/mtouch files, and those versions assume mtouch's own attribute
+ * structure. A driver is a library in that process, so the default
+ * allocation resolves to mtouch's functions and crashes on our attribute
+ * (found with a core dump on QNX 8.0). Functions set in the mount structure
+ * take precedence over the global ones.
+ */
+static IOFUNC_OCB_T *stats_ocb_calloc(resmgr_context_t *ctp, IOFUNC_ATTR_T *attr)
+{
+    (void)ctp;
+    (void)attr;
+    return calloc(1, sizeof(iofunc_ocb_t));
+}
+
+static void stats_ocb_free(IOFUNC_OCB_T *ocb)
+{
+    free(ocb);
+}
+
 static void *serve(void *arg)
 {
     dispatch_t *dpp = arg;
@@ -161,6 +183,10 @@ int stats_serve(struct tactile_stats *s, const char *path)
     static resmgr_connect_funcs_t cfuncs;
     static resmgr_io_funcs_t iofuncs;
     static iofunc_attr_t attr;
+    static iofunc_funcs_t ocb_funcs = {
+        .nfuncs = _IOFUNC_NFUNCS, .ocb_calloc = stats_ocb_calloc, .ocb_free = stats_ocb_free,
+    };
+    static iofunc_mount_t mount;
     dispatch_t *dpp;
     pthread_t tid;
 
@@ -171,6 +197,8 @@ int stats_serve(struct tactile_stats *s, const char *path)
     iofuncs.read = io_read;
     iofuncs.write = io_write;
     iofunc_attr_init(&attr, S_IFREG | 0644, NULL, NULL);    /* only root may reset */
+    mount.funcs = &ocb_funcs;
+    attr.mount = &mount;
     if (resmgr_attach(dpp, NULL, path, _FTYPE_ANY, 0, &cfuncs, &iofuncs, &attr) == -1) {
         tactile_log(SLOG2_WARNING, "resmgr_attach(%s): %s", path, strerror(errno));
         dispatch_destroy(dpp);
