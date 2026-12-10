@@ -59,7 +59,8 @@ ls build/x86_64
 
 ```sh
 mkdir -p ~/qnx-image && cd ~/qnx-image
-mkqnximage --type=qemu --arch=x86_64 --graphics=yes --build
+mkqnximage --type=qemu --arch=x86_64 --graphics=yes \
+           --ssh-ident=$HOME/.ssh/id_ed25519.pub --build
 ls output/
 ```
 
@@ -74,6 +75,18 @@ host/run-qemu.sh ~/qnx-image/output
 The script finds the IFS and disk image in `output/`. If your release names
 them differently, set `TACTILE_IFS` and `TACTILE_DISK`. Run it with
 `--dry-run` to see the full QEMU command line.
+
+`--ssh-ident` installs your public key for root, so the `ssh` and `scp`
+commands below need no password.
+
+If the guest does not boot or ssh does not answer, the image may expect a
+different machine setup. Run `mkqnximage --run` once, copy the QEMU command
+it starts, and add the two things Tactile needs:
+
+```
+-device virtio-multitouch-pci,disable-legacy=on
+-qmp unix:/tmp/tactile-qmp.sock,server=on,wait=off
+```
 
 ## 4. Install and probe
 
