@@ -146,12 +146,17 @@ def main():
 
     failures = 0
     try:
-        deadline = time.monotonic() + 60
+        boot_s = float(os.environ.get("TACTILE_E2E_BOOT_S", "60"))
+        deadline = time.monotonic() + boot_s
+        console = []
         while True:
             line = next_line(max(0.1, deadline - time.monotonic()))
             if line is None or time.monotonic() > deadline:
-                print("e2e: guest never became ready")
+                print(f"e2e: guest not ready after {boot_s:.0f} s (accel={accel}); last console lines:")
+                for l in console[-25:]:
+                    print("  |", l)
                 return 1
+            console.append(line)
             if line.startswith("TACTILE-FAIL"):
                 print("e2e:", line)
                 return 1
