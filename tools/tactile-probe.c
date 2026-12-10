@@ -42,7 +42,7 @@ int main(int argc, char **argv)
     struct vpci d;
     struct virtq q;
     struct vi_parser p;
-    struct virtio_input_absinfo slots = { .max = 1 };
+    struct virtio_input_absinfo slots = { .max = 0 };
     char name[64] = { 0 };
     unsigned index = 0, poll = 0;
     unsigned long limit = 0;
@@ -85,7 +85,7 @@ int main(int argc, char **argv)
     }
     vpci_driver_ok(&d);
     vpci_notify(&d, 0);
-    vi_parser_init(&p, slots.max);
+    vi_parser_init(&p, slots.max + 1);   /* slots are 0..max inclusive */
     printf("queue   %u buffers; touch the QEMU window (Ctrl-C to stop)\n", q.size);
     fflush(stdout);
 

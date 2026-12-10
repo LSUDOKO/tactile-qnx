@@ -165,6 +165,9 @@ static void *recv_thread(void *arg)
     struct sigevent ev;
     struct _pulse pulse;
 
+    /* I/O privilege for InterruptAttachEvent/InterruptUnmask from this thread too */
+    ThreadCtl(_NTO_TCTL_IO, 0);
+
     /* interrupt -> pulse on our channel; the kernel masks the line until we unmask */
     td->iid = -1;
     if (td->poll_ms == 0 && td->pci.irq >= 0) {
@@ -236,7 +239,7 @@ static int read_surface(struct tdev *td)
     vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ID_NAME, 0, td->st.name, sizeof(td->st.name) - 1);
 
     if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_SLOT, &abs, sizeof(abs)))
-        nslots = abs.max;   /* QEMU reports max 10 for its 10 slots (0..9) */
+        nslots = abs.max + 1;   /* evdev: slots run min..max inclusive; vi_parser_init clamps */
     if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_POSITION_X, &abs, sizeof(abs)) == 0) {
         fprintf(stderr, "tactile: '%s' is not a multitouch device\n", td->st.name);
         return -1;
