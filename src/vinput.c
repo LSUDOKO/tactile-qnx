@@ -34,6 +34,7 @@ int vi_parser_feed(struct vi_parser *p, const struct virtio_input_event *ev)
         p->dirty = 0;
         count_down(&p->frame);
         p->frames++;
+        p->frame.seq = p->frames;
         return 1;
     }
     if (ev->type != EV_ABS) {
@@ -64,10 +65,35 @@ int vi_parser_feed(struct vi_parser *p, const struct virtio_input_event *ev)
     case ABS_MT_POSITION_Y:
         c->y = (int32_t)ev->value;
         break;
+    case ABS_MT_PRESSURE:
+        c->pressure = (int32_t)ev->value;
+        break;
+    case ABS_MT_TOUCH_MAJOR:
+        c->major = (int32_t)ev->value;
+        break;
+    case ABS_MT_TOUCH_MINOR:
+        c->minor = (int32_t)ev->value;
+        break;
+    case ABS_MT_ORIENTATION:
+        c->orientation = (int32_t)ev->value;
+        break;
     default:
         p->ignored++;
         return 0;
     }
     p->dirty = 1;
     return 0;
+}
+
+int vi_same_contacts(const struct vi_frame *a, const struct vi_frame *b)
+{
+    if (a->nslots != b->nslots)
+        return 0;
+    for (unsigned i = 0; i < a->nslots; i++) {
+        if (a->c[i].down != b->c[i].down)
+            return 0;
+        if (a->c[i].down && a->c[i].id != b->c[i].id)
+            return 0;   /* lifted and put down again between two frames */
+    }
+    return 1;
 }

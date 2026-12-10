@@ -87,6 +87,37 @@ int main(void)
         touch(&p, i, i, i * 100, i * 50);
     assert(syn(&p) == 1 && p.frame.down_count == 10);
 
+    /* optional axes: pressure, contact size and orientation land in the slot */
+    {
+        struct vi_frame before;
+        vi_parser_init(&p, 4);
+        touch(&p, 2, 9, 10, 20);
+        feed(&p, EV_ABS, ABS_MT_PRESSURE, 77);
+        feed(&p, EV_ABS, ABS_MT_TOUCH_MAJOR, 30);
+        feed(&p, EV_ABS, ABS_MT_TOUCH_MINOR, 12);
+        feed(&p, EV_ABS, ABS_MT_ORIENTATION, -5);
+        assert(syn(&p) == 1 && p.ignored == 0 && p.frame.seq == 1);
+        assert(p.frame.c[2].pressure == 77 && p.frame.c[2].major == 30);
+        assert(p.frame.c[2].minor == 12 && p.frame.c[2].orientation == -5);
+
+        /* a pressure change alone is a frame, and it is a "move" */
+        before = p.frame;
+        feed(&p, EV_ABS, ABS_MT_PRESSURE, 90);
+        assert(syn(&p) == 1 && p.frame.seq == 2);
+        assert(vi_same_contacts(&before, &p.frame));
+
+        /* a second finger, a lift, or a new id in the same slot is not a move */
+        touch(&p, 0, 10, 1, 1);
+        assert(syn(&p) == 1 && !vi_same_contacts(&before, &p.frame));
+        before = p.frame;
+        lift(&p, 0);
+        assert(syn(&p) == 1 && !vi_same_contacts(&before, &p.frame));
+        before = p.frame;
+        feed(&p, EV_ABS, ABS_MT_SLOT, 2);
+        feed(&p, EV_ABS, ABS_MT_TRACKING_ID, 11);
+        assert(syn(&p) == 1 && !vi_same_contacts(&before, &p.frame));
+    }
+
     printf("test_vinput: all checks passed (%u events, %u frames)\n", p.events, p.frames);
     return 0;
 }
