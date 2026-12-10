@@ -10,7 +10,7 @@ PIDS=/tmp/tactile-load.pids
 case "$1" in
 start)
     : > $PIDS
-    n=${2:-$(pidin info | sed -n 's/.*Processors: *\([0-9]*\).*/\1/p')}
+    n=${2:-$(pidin info | grep -c '^Processor[0-9]')}
     n=${n:-4}
     i=0
     while [ $i -lt $n ]; do
