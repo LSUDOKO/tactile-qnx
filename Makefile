@@ -3,6 +3,7 @@
 #   make            build for QNX (needs QNX SDP 8.0: source qnxsdp-env.sh first)
 #   make test       host unit tests (any Linux/macOS with a C compiler)
 #   make check-qnx  compile the QNX sources against tests/qnx-shim (no SDP needed)
+#   make dist       package the QNX build and target files as build/tactile-<version>-<arch>.tar.gz
 #   make clean
 
 ARCH    ?= x86_64
@@ -78,7 +79,18 @@ check-qnx:
 e2e:
 	python3 tests/e2e/run.py
 
+# One archive to copy to a target: unpack it there and run install.sh.
+VERSION := $(shell git describe --tags --always 2>/dev/null || echo dev)
+DIST    := build/tactile-$(VERSION)-$(ARCH)
+BINS    := $(OUT)/libmtouch-virtio.so $(OUT)/tactile-probe $(OUT)/tactile-guard $(OUT)/tactile-verify $(OUT)/fingerpaint
+dist: $(BINS)
+	rm -rf $(DIST)
+	mkdir -p $(DIST)
+	cp $(BINS) target/* LICENSE $(DIST)/
+	tar -C build -czf $(DIST).tar.gz $(notdir $(DIST))
+	@echo "dist: $(DIST).tar.gz"
+
 clean:
 	rm -rf build
 
-.PHONY: all test check-qnx e2e clean
+.PHONY: all test check-qnx e2e dist clean
