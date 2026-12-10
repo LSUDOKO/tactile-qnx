@@ -36,11 +36,27 @@ Tactile closes that gap with a real driver, not a simulator:
   Screen and the app keep running (the supervisor is checked on the host by
   `tests/test_guard.sh`).
 
+Three things go beyond a driver:
+
+- **AI agents can use the screen.** `host/tactile_mcp.py` is a Model Context
+  Protocol server: an agent takes a screenshot of the guest, then taps,
+  swipes and pinches through the real driver path. An AI tester can explore
+  a QNX HMI with the same input a person would use.
+- **Two transports.** Besides virtio-pci (QEMU on x86) the driver speaks
+  virtio-mmio, the form virtio devices take on Arm `virt` machines and in the
+  QNX Hypervisor's virtio-input vdev. The mmio transport and the virtqueue
+  are proven in CI against QEMU's real device, with no other driver involved.
+- **Record on hardware, replay in a VM.** `tactile-verify -o` records a touch
+  session from any QNX touch driver, with its timing, as a script that
+  `gesture.py --play` replays into a guest. A gesture that broke the HMI on a
+  real panel becomes a regression test.
+
 ## Features
 
 | Feature | Where |
 |---|---|
 | Modern virtio-pci transport: capability walk, feature negotiation (`VIRTIO_F_VERSION_1`), queue setup | `src/virtio_pci.c` |
+| virtio-mmio transport (version 2) for machines without PCI: `mmio=ADDR,irq=N` | `src/virtio_mmio.c`, `src/osdep_qnx.c` |
 | Split virtqueue for a device-writes-only event queue, checked across the 16-bit index wrap | `src/virtq.c` |
 | evdev multitouch protocol B parser (`ABS_MT_SLOT`, `TRACKING_ID`, `POSITION_X/Y`, `SYN_REPORT`) | `src/vinput.c` |
 | Touch DDK glue: one `mtouch_driver_process_packet()` per frame; slot count and surface size read from the device | `src/mtouch_virtio.c` |
@@ -58,6 +74,9 @@ Tactile closes that gap with a real driver, not a simulator:
 | Panel orientation options (`swap_xy`, `invert_x`, `invert_y`) | `get_coords()` |
 | Device probe tool, an mtouch event verifier, and a finger-painting Screen app | `tools/`, `apps/fingerpaint.c` |
 | Scripted gestures over QMP: tap, swipe, pinch, rotate, ten fingers, circle; JSON gesture scripts with `--play`, `--save`, `--repeat` | `host/gesture.py`, `host/gestures/` |
+| MCP server for AI agents: `screenshot`, `tap`, `long_press`, `swipe`, `pinch`, `rotate`, `play_script`, `driver_stats` | `host/tactile_mcp.py` |
+| Session recording from `mtouch`'s event stream, replayed with its original timing | `tools/tactile-verify.c -o`, `gesture.py --play` |
+| Latency report: idle against loaded, saved as evidence | `tests/qnx/latency-report.sh` |
 | One-archive packaging (`make dist`) | `Makefile` |
 
 Every option, the stats format, logging, tracing and the tools are described
@@ -68,10 +87,10 @@ in [docs/reference.md](docs/reference.md). Changes are in
 
 | Criterion | What to look at |
 |---|---|
-| **Technological implementation** | A complete driver on QNX 8.0 APIs: libpci, `mmap_device_memory()`, DMA memory from `mmap(MAP_PHYS\|MAP_ANON)` and `mem_offset64()`, `InterruptAttachEvent()` with pulses, `ClockCycles()`, a resource manager with read and write handlers, slogger2, kernel trace events, the Touch DDK with its optional callbacks, Screen. Every non-QNX piece is unit-tested on the host, and the parser runs against QEMU's real device in CI. See [Evidence of QNX use](#evidence-of-qnx-use) and [Testing](#testing). |
-| **Design** | Drop-in: install, write one `mtouch` config line (`driver = virtio`), and every Screen app gets multitouch. Ships with a probe tool, a stats file, system logging, a supervisor, a security policy, a QEMU launcher, a gesture player with scripts, a demo app, a reference guide and a codelab. |
-| **Potential impact** | Touch HMIs are QNX's core market (automotive, medical, industrial). Tactile lets those teams build and test multitouch HMIs in QEMU and in CI, before boards exist. QNX's process isolation and fixed-priority scheduling are what make the driver restartable and its latency bounded under load. |
-| **Innovation** | We found no public virtio-input touch driver for QNX 8.0. Tactile treats the driver as an untrusted process: measured latency, a live stats endpoint, injected faults with timed recovery, self-repair after a device reset, and a policy that grants only what it uses, following the driver-isolation research below. |
+| **Technological implementation** | A complete driver on QNX 8.0 APIs: libpci, `mmap_device_memory()`, DMA memory from `mmap(MAP_PHYS\|MAP_ANON)` and `mem_offset64()`, `InterruptAttachEvent()` with pulses, `ClockCycles()`, a resource manager with read and write handlers, slogger2, kernel trace events, the Touch DDK with its optional callbacks, Screen. Two transports, virtio-pci and virtio-mmio. Every non-QNX piece is unit-tested on the host; in CI the parser, the virtqueue and the whole mmio transport run against QEMU's real device. See [Evidence of QNX use](#evidence-of-qnx-use) and [Testing](#testing). |
+| **Design** | Drop-in: install, write one `mtouch` config line (`driver = virtio`), and every Screen app gets multitouch. Ships with a probe tool, a stats file, system logging, a supervisor, a security policy, a QEMU launcher, a gesture player with scripts, session recording and replay, an MCP server for AI agents, a demo app, a reference guide and a codelab. |
+| **Potential impact** | Touch HMIs are QNX's core market (automotive, medical, industrial). Tactile lets those teams build and test multitouch HMIs in QEMU and in CI, before boards exist, replay touch sessions recorded on real panels, and let AI testers operate the HMI. The mmio transport targets QNX guests on Arm and on the QNX Hypervisor, where the documented guest driver is Linux's. QNX's process isolation and fixed-priority scheduling are what make the driver restartable and its latency bounded under load. |
+| **Innovation and AI** | We found no public virtio-input touch driver for QNX 8.0. An MCP server turns the driver into hands and eyes for AI agents: screenshot, then touch, through the same path as a finger. Tactile treats the driver as an untrusted process: measured latency, a live stats endpoint, injected faults with timed recovery, self-repair after a device reset, and a policy that grants only what it uses, following the driver-isolation research below. |
 
 ## Evidence of QNX use
 
@@ -82,7 +101,7 @@ in [docs/reference.md](docs/reference.md). Changes are in
 | `mtouch` service and its config file (`begin mtouch`, `driver = virtio`) | `target/mtouch-tactile.conf` |
 | Touch scaling config (`WxH:mode=scale`) | `target/scaling-tactile.conf` |
 | libpci: `pci_device_find()`, `pci_device_attach()`, `pci_device_read_ba()`, `pci_device_read_irq()`, `pci_device_cfg_rd8/32()`, `pci_device_write_cmd()` | `src/virtio_pci.c` |
-| `mmap_device_memory()` for the BARs; `mmap(MAP_PHYS\|MAP_ANON)` + `mem_offset64()` for the virtqueue | `src/virtio_pci.c` |
+| `mmap_device_memory()` for the BARs and the mmio registers; `mmap(MAP_PHYS\|MAP_ANON)` + `mem_offset64()` for the virtqueue | `src/virtio_pci.c`, `src/osdep_qnx.c` |
 | `ThreadCtl(_NTO_TCTL_IO)`, `InterruptAttachEvent(_NTO_INTR_FLAGS_TRK_MSK)`, `InterruptUnmask()` | `recv_thread()` |
 | Pulses: `ChannelCreate()`, `SIGEV_PULSE_INIT`, `MsgRegisterEvent()`, `MsgReceivePulse()`, `timer_create()` | `recv_thread()` |
 | `ClockCycles()` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec` | `src/mtouch_virtio.c` |
@@ -152,6 +171,27 @@ ls build/x86_64/          # libmtouch-virtio.so tactile-probe tactile-guard tact
    host/gesture.py fingers --count 10
    ```
 
+Let an AI agent drive the guest: register the MCP server with your client
+(for Claude Code, in `.mcp.json`), then ask it to explore the screen.
+
+```json
+{"mcpServers": {"tactile": {"command": "python3",
+  "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock"]}}}
+```
+
+Record a session and replay it:
+
+```sh
+tactile-verify -o /data/session.json -s 1280x800 -t 60    # in the guest, or on a real target
+host/gesture.py --play session.json                        # on the host, into any guest
+```
+
+On a machine without PCI, give the device's address instead of an index:
+`options = mmio=0x1c0f0000,irq=45` (the `loc` and `intr` of a QNX Hypervisor
+`vdev virtio-input`, or a slot of QEMU's Arm `virt` machine started with
+`-global virtio-mmio.force-legacy=false`). This path is tested against QEMU on
+x86 `microvm`, not yet on Arm or on the QNX Hypervisor.
+
 End-to-end check on QNX: with Tactile running in the guest, `tests/qnx/verify-gestures.sh`
 plays six gestures and checks the finger counts `mtouch` reported, saving the
 guest output to `docs/evidence/qnx-verify-gestures.txt`.
@@ -168,7 +208,8 @@ Set in the `options =` line of `/data/tactile/etc/mtouch-tactile.conf`, comma se
 
 | Option | Default | Meaning |
 |---|---|---|
-| `index=N` | 0 | which virtio-input touch device to use |
+| `index=N` | 0 | which virtio-input touch device to use (PCI) |
+| `mmio=ADDR`, `irq=N` | off | use the virtio-mmio device at this address; without `irq` it polls |
 | `prio=N` | 21 | receive thread priority (`SCHED_FIFO`) |
 | `poll=MS` | off | poll every MS ms instead of waiting for the interrupt |
 | `stats=PATH` | `/dev/tactile/stats` | stats file path, or `none` |
@@ -196,25 +237,43 @@ make e2e         # QEMU end-to-end (needs qemu-system-x86_64)
 | `tests/test_virtq.c` | the virtqueue against a simulated device, 200 000 events across the 16-bit index wrap |
 | `tests/test_driver.c` | the real `mtouch_virtio.c` against a fake QNX kernel, PCI and Touch DDK: options, attach parameters, packets, interrupt and poll paths, stats with percentiles and reset, slogger2 and its fallback, optional axes read back through the callbacks, the event-rate limit, recovery from a device reset, trace events, orientation, and that `fault=2` crashes |
 | `tests/test_guard.sh` | `tactile-guard` restarts a crashing child and reports recovery times |
-| `host/gesture.py --unit`, `--self-test` | gesture encoding, gesture scripts, and that QEMU accepts every gesture and shipped script |
-| `tests/e2e/run.py` | QEMU's `virtio-multitouch-pci` feeding a Linux guest that runs our `src/vinput.c`: six gestures, every frame counted and its geometry checked |
+| `host/gesture.py --unit`, `--self-test` | gesture encoding, gesture scripts and timing, and that QEMU accepts every gesture and shipped script |
+| `host/tactile_mcp.py --unit`, `--self-test` | the MCP protocol, input validation, and every tool against a real QEMU, including a PNG screenshot |
+| `tests/test_record.py` | `tactile-verify -o` on synthetic `mtouch` events: the recorded script replays as the same touches |
+| `tests/e2e/run.py`, pass 1 | QEMU's `virtio-multitouch-pci` feeding a Linux guest that runs our `src/vinput.c`: six gestures, every frame counted and its geometry checked |
+| `tests/e2e/run.py`, pass 2 | our own `src/virtio_mmio.c` and `src/virtq.c` driving QEMU's `virtio-multitouch-device` on `microvm` with no kernel driver: reset, feature negotiation, queue setup, close and re-open, then the same six gestures |
 
 Latest end-to-end run ([full log](docs/evidence/e2e-linux-guest.txt)):
 
 ```
-e2e: guest name='QEMU Virtio MultiTouch' slots=11 (accel=kvm)
+e2e[virtio-pci]: guest name='QEMU Virtio MultiTouch' slots=11 (accel=kvm)
   PASS  tap             sent   2 frames, guest parsed   2, max fingers 1
   PASS  swipe-3-finger  sent  22 frames, guest parsed  22, max fingers 3
   PASS  pinch           sent  22 frames, guest parsed  22, max fingers 2
   PASS  rotate          sent  22 frames, guest parsed  22, max fingers 2
   PASS  ten-fingers     sent   7 frames, guest parsed   7, max fingers 10
   PASS  circle          sent  50 frames, guest parsed  50, max fingers 1
+e2e[virtio-mmio]: guest name='QEMU Virtio MultiTouch' slots=11 xmax=32767 queue=64 transport=virtio-mmio@0xfeb00e00 (accel=kvm)
+  PASS  tap             sent   2 frames, guest parsed   2, max fingers 1
+  PASS  swipe-3-finger  sent  22 frames, guest parsed  22, max fingers 3
+  PASS  pinch           sent  22 frames, guest parsed  22, max fingers 2
+  PASS  rotate          sent  22 frames, guest parsed  22, max fingers 2
+  PASS  ten-fingers     sent   7 frames, guest parsed   7, max fingers 10
+  PASS  circle          sent  50 frames, guest parsed  50, max fingers 1
+e2e: all scenarios passed
 ```
 
-**Status on QNX:** the driver type-checks against stand-ins written from the
-QNX 8.0 documentation, and its logic runs in the tests above. Building it with
-QNX SDP 8.0 and running it in a QNX guest is the remaining step; logs go to
-[docs/evidence/](docs/evidence/) as they are captured.
+**What is proven, and what is not yet:**
+
+| Part | Status |
+|---|---|
+| Parser, virtqueue, virtio-mmio transport | Run against QEMU's real device in CI (the two end-to-end passes above). |
+| Driver logic: packets, optional axes, rate limit, reset recovery, stats, logging | Run on the host against fakes of the QNX kernel, PCI and Touch DDK. |
+| Gesture player, MCP server, session recording | Run on the host, the first two against a real QEMU. |
+| virtio-pci transport and every QNX call (libpci, interrupts, resource manager, slogger2, Touch DDK, Screen) | Type-checked against stand-ins written from the QNX 8.0 documentation. Not yet built with QNX SDP 8.0 or run on QNX. |
+
+Building with QNX SDP 8.0 and running in a QNX guest is the remaining step;
+logs go to [docs/evidence/](docs/evidence/) as they are captured.
 
 ## Research behind the design
 
