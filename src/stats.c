@@ -76,6 +76,7 @@ int stats_render(const struct tactile_stats *s, char *buf, int len)
         "max_down    %u\n"
         "event_rate  %s\n"
         "coalesced   %llu\n"
+        "resets      %u\n"
         "start_us    %llu\n"
         "latency_us  mean %.1f max %.1f  (pulse received -> mtouch_driver_process_packet() done)\n"
         "percentile  p50 < %u us, p99 < %u us\n",
@@ -85,7 +86,7 @@ int stats_render(const struct tactile_stats *s, char *buf, int len)
         (unsigned long long)s->events, (unsigned long long)s->frames,
         (unsigned long long)s->ignored, s->max_down,
         rate,
-        (unsigned long long)s->coalesced,
+        (unsigned long long)s->coalesced, s->resets,
         (unsigned long long)(s->start_ns / 1000),
         s->frames ? s->lat_sum_ns / 1000.0 / s->frames : 0.0,
         s->lat_max_ns / 1000.0,

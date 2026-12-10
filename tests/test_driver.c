@@ -126,6 +126,15 @@ int vpci_init_device(struct vpci *d) { return 0; }
 void vpci_driver_ok(struct vpci *d) {}
 void vpci_notify(struct vpci *d, uint16_t q) { __atomic_add_fetch(&notifies, 1, __ATOMIC_SEQ_CST); }
 uint8_t vpci_read_isr(struct vpci *d) { isr_reads++; return 1; }
+
+static int dev_status, reinits, reinit_fails, trace_events;
+uint8_t vpci_status(struct vpci *d) { return (uint8_t)__atomic_load_n(&dev_status, __ATOMIC_SEQ_CST); }
+int trace_logi(int code, unsigned d1, unsigned d2)
+{
+    assert(code == TRACE_FRAME && d1 > 0);
+    trace_events++;
+    return 0;
+}
 void vpci_close(struct vpci *d) { free(d->qmem); d->qmem = NULL; }
 
 int vpci_setup_queue(struct vpci *d, uint16_t qidx, struct virtq *q, uint16_t max, uint32_t buflen)
@@ -135,6 +144,16 @@ int vpci_setup_queue(struct vpci *d, uint16_t qidx, struct virtq *q, uint16_t ma
     memset(d->qmem, 0, d->qmem_len);
     virtq_init(q, d->qmem, (uint64_t)(uintptr_t)d->qmem, max, buflen);
     return 0;
+}
+
+int vpci_reinit(struct vpci *d, struct virtq *q, uint16_t max, uint32_t buflen)
+{
+    if (reinit_fails)
+        return -1;
+    free(d->qmem);
+    reinits++;
+    __atomic_store_n(&dev_status, 0, __ATOMIC_SEQ_CST);
+    return vpci_setup_queue(d, 0, q, max, buflen);
 }
 
 uint8_t vpci_input_cfg(struct vpci *d, uint8_t select, uint8_t subsel, void *out, uint8_t outlen)
@@ -393,6 +412,31 @@ int main(void)
     mtouch_driver_fini(td);
     npackets = 0;
 
+    /* device error (DEVICE_NEEDS_RESET): fingers are lifted, the device is
+     * re-initialised in place, and touch works again; trace=1 marks each packet */
+    td = mtouch_driver_init("stats=none,trace=1");
+    touch(&td->q, 0, 1, 10, 10);
+    touch(&td->q, 1, 2, 20, 20);
+    syn(&td->q);
+    push_pulse(PULSE_IRQ);
+    wait_packets(1);
+    assert(packets[0].down == 2);
+    __atomic_store_n(&dev_status, VIRTIO_STATUS_NEEDS_RESET, __ATOMIC_SEQ_CST);
+    push_pulse(PULSE_TICK);
+    wait_packets(2);
+    assert(packets[1].down == 0);                       /* no stuck touch */
+    while (__atomic_load_n(&td->st.resets, __ATOMIC_SEQ_CST) < 1)
+        usleep(1000);
+    assert(reinits == 1 && strstr(last_log, "device needs reset"));
+    touch(&td->q, 0, 9, 7, 8);
+    syn(&td->q);
+    push_pulse(PULSE_IRQ);
+    wait_packets(3);
+    assert(packets[2].down == 1 && packets[2].d[0].x == 7);
+    assert(trace_events == 3);
+    mtouch_driver_fini(td);
+    npackets = 0;
+
     /* orientation options: swap, then invert, applied in get_coords */
     {
         struct vi_frame f;
@@ -427,6 +471,20 @@ int main(void)
     waitpid(pid, &status, 0);
     assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV);
 
-    printf("test_driver: all checks passed (4 packets, 2 irqs, 1 poll, fault=2 crashed as asked)\n");
+    /* a reset that fails: the driver exits so the supervisor restarts mtouch */
+    pid = fork();
+    if (pid == 0) {
+        signal(SIGABRT, SIG_DFL);
+        reinit_fails = 1;
+        mtouch_driver_init("stats=none");
+        __atomic_store_n(&dev_status, VIRTIO_STATUS_NEEDS_RESET, __ATOMIC_SEQ_CST);
+        push_pulse(PULSE_TICK);
+        sleep(5);
+        _exit(0);
+    }
+    waitpid(pid, &status, 0);
+    assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+
+    printf("test_driver: all checks passed (packets, optional axes, rate limit, reset recovery, fault injection)\n");
     return 0;
 }

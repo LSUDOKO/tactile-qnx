@@ -15,6 +15,8 @@
  *   stats=PATH  stats resource manager path (default /dev/tactile/stats, "none" to disable)
  *   rate_us=N   deliver at most one move frame every N microseconds (default 0 = all);
  *               mtouch can change it at run time (min_event_interval in mtouch.conf)
+ *   trace=1     insert a kernel trace event per packet (class USER, code TRACE_FRAME,
+ *               data: frame number, latency in us) for tracelogger / System Profiler
  *   fault=N     crash on purpose after N frames, to demonstrate restart (default 0 = never)
  *   verbose=1   log every frame (slog2 severity DEBUG1)
  *
@@ -33,6 +35,7 @@
 #include <time.h>
 #include <sys/neutrino.h>
 #include <sys/syspage.h>
+#include <sys/trace.h>
 #include <input/mtouch_driver.h>
 
 #include "log.h"
@@ -46,6 +49,8 @@
 #define PULSE_STOP  (_PULSE_CODE_MINAVAIL + 2)
 
 #define QUEUE_MAX   64
+
+#define TRACE_FRAME (_NTO_TRACE_USERFIRST + 100)
 
 struct tdev {
     struct vpci      pci;
@@ -63,7 +68,7 @@ struct tdev {
     uint64_t last_deliver;          /* ClockCycles() of the last packet */
     int      pending;               /* a merged move is waiting to go out */
     /* options */
-    unsigned index, prio, poll_ms, verbose;
+    unsigned index, prio, poll_ms, verbose, trace;
     unsigned invert_x, invert_y, swap_xy;
     unsigned long fault_after;
     char     stats_path[64];
@@ -196,7 +201,10 @@ static void deliver(struct tdev *td, uint64_t t0)
     td->st.frames++;
     if (td->pkt.down_count > td->st.max_down)
         td->st.max_down = td->pkt.down_count;
-    stats_latency(&td->st, cycles_to_ns(ClockCycles() - t0));
+    uint64_t ns = cycles_to_ns(ClockCycles() - t0);
+    stats_latency(&td->st, ns);
+    if (td->trace)
+        trace_logi(TRACE_FRAME, td->pkt.seq, (unsigned)(ns / 1000));
     if (td->verbose)
         tactile_log(SLOG2_DEBUG1, "frame %llu down=%u (%d,%d)",
                     (unsigned long long)td->st.frames, td->pkt.down_count,
@@ -264,6 +272,25 @@ static unsigned drain(struct tdev *td, uint64_t t0)
     return n;
 }
 
+/*
+ * The device reported an error and waits for a reset (virtio spec 2.1.2).
+ * Re-initialise it in place, and lift every finger first: the device has
+ * forgotten its contacts, so their release would never arrive and the app
+ * would be left with a stuck touch.
+ */
+static void recover(struct tdev *td, uint64_t t0)
+{
+    tactile_log(SLOG2_ERROR, "device needs reset: re-initialising");
+    if (vi_parser_release_all(&td->parser))
+        deliver(td, t0);
+    if (vpci_reinit(&td->pci, &td->q, QUEUE_MAX, sizeof(struct virtio_input_event)) != 0) {
+        tactile_log(SLOG2_CRITICAL, "re-initialisation failed: exiting so the supervisor restarts mtouch");
+        abort();
+    }
+    td->st.resets++;
+    vpci_notify(&td->pci, 0);
+}
+
 static int start_timer(struct tdev *td, unsigned ms)
 {
     struct sigevent ev;
@@ -314,6 +341,10 @@ static void *recv_thread(void *arg)
             InterruptUnmask(td->pci.irq, td->iid);
             break;
         case PULSE_TICK:
+            if (vpci_status(&td->pci) & VIRTIO_STATUS_NEEDS_RESET) {
+                recover(td, t0);
+                break;
+            }
             if (drain(td, t0))
                 td->st.polls++;
             break;
@@ -342,6 +373,7 @@ static void parse_options(struct tdev *td, const char *options)
         else if (!strcmp(tok, "fault"))   td->fault_after = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "rate_us")) set_event_rate(td, (uint32_t)strtoul(val, NULL, 0));
         else if (!strcmp(tok, "verbose")) td->verbose = strtoul(val, NULL, 0);
+        else if (!strcmp(tok, "trace"))   td->trace = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "invert_x")) td->invert_x = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "invert_y")) td->invert_y = strtoul(val, NULL, 0);
         else if (!strcmp(tok, "swap_xy")) td->swap_xy = strtoul(val, NULL, 0);
