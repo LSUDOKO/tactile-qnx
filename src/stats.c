@@ -1,4 +1,5 @@
 #include "stats.h"
+#include "log.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -104,7 +105,7 @@ int stats_serve(struct tactile_stats *s, const char *path)
     iofuncs.read = io_read;
     iofunc_attr_init(&attr, S_IFREG | 0444, NULL, NULL);
     if (resmgr_attach(dpp, NULL, path, _FTYPE_ANY, 0, &cfuncs, &iofuncs, &attr) == -1) {
-        fprintf(stderr, "tactile: resmgr_attach(%s): %s\n", path, strerror(errno));
+        tactile_log(SLOG2_WARNING, "resmgr_attach(%s): %s", path, strerror(errno));
         dispatch_destroy(dpp);
         return -1;
     }

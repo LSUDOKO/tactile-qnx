@@ -13,6 +13,7 @@
 #include "../src/mtouch_virtio.c"
 
 #include <assert.h>
+#include <stdarg.h>
 #include <sys/dispatch.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -68,6 +69,28 @@ void SIGEV_PULSE_INIT(struct sigevent *e, int coid, int prio, int code, int valu
     e->sigev_notify = SIGEV_NONE;   /* a real timer that delivers nothing */
 }
 void SIGEV_MAKE_UPDATEABLE(struct sigevent *e) {}
+
+/* slogger2: keep the last message; slog2_fail makes it refuse, like a denied policy */
+static char last_log[256];
+static int last_sev, slog2_fail, registered_verbosity = -1;
+int slog2_register(slog2_buffer_set_config_t *c, slog2_buffer_t *h, uint32_t flags)
+{
+    registered_verbosity = c->verbosity_level;
+    assert(c->num_buffers == 1 && !strcmp(c->buffer_set_name, "tactile"));
+    h[0] = (slog2_buffer_t)last_log;
+    return 0;
+}
+int slog2f(slog2_buffer_t b, uint16_t code, uint8_t sev, const char *fmt, ...)
+{
+    va_list ap;
+    if (slog2_fail)
+        return -1;
+    va_start(ap, fmt);
+    vsnprintf(last_log, sizeof(last_log), fmt, ap);
+    va_end(ap);
+    last_sev = sev;
+    return 0;
+}
 
 /* resource manager: never started in this test (stats=none) */
 int iofunc_read_verify(resmgr_context_t *c, io_read_t *m, iofunc_ocb_t *o, int *nb) { return 0; }
@@ -207,6 +230,11 @@ int main(void)
 
     /* no device at index 1: init fails cleanly */
     assert(mtouch_driver_init("index=1,stats=none") == NULL);
+    assert(strstr(last_log, "no virtio-input device #1") && last_sev == SLOG2_ERROR);
+    assert(registered_verbosity == SLOG2_INFO);
+    slog2_fail = 1;                 /* slogger2 refuses: falls back to stderr, no crash */
+    tactile_log(SLOG2_INFO, "this line on stderr is the slog2 fallback, expected");
+    slog2_fail = 0;
 
     td = mtouch_driver_init("stats=none,prio=30");
     assert(td);
@@ -216,6 +244,7 @@ int main(void)
                                        MTOUCH_CAPABILITIES_COORDS |
                                        MTOUCH_CAPABILITIES_CONTACT_COUNT));
     assert(td->prio == 30 && !strcmp(td->st.name, "QEMU Virtio MultiTouch"));
+    assert(strstr(last_log, "ready: 11 slots") && last_sev == SLOG2_INFO);
     while (attach_irq == -2)
         usleep(1000);
     assert(attach_irq == 11);

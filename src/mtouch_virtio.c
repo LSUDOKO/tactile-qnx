@@ -14,7 +14,9 @@
  *   poll=MS     poll period in ms; 0 = interrupt plus a 20 ms safety poll (default 0)
  *   stats=PATH  stats resource manager path (default /dev/tactile/stats, "none" to disable)
  *   fault=N     crash on purpose after N frames, to demonstrate restart (default 0 = never)
- *   verbose=1   log every frame
+ *   verbose=1   log every frame (slog2 severity DEBUG1)
+ *
+ * Messages go to slogger2: read them with `slog2info`.
  *   invert_x=1, invert_y=1, swap_xy=1
  *               mirror or rotate the surface for a panel mounted another way
  *               (swap is applied first, then the inversions)
@@ -31,6 +33,7 @@
 #include <sys/syspage.h>
 #include <input/mtouch_driver.h>
 
+#include "log.h"
 #include "stats.h"
 #include "vinput.h"
 #include "virtio_pci.h"
@@ -145,12 +148,12 @@ static unsigned drain(struct tdev *td, uint64_t t0)
             td->st.max_down = td->pkt.down_count;
         stats_latency(&td->st, cycles_to_ns(ClockCycles() - t0));
         if (td->verbose)
-            fprintf(stderr, "tactile: frame %llu down=%u (%d,%d)\n",
-                    (unsigned long long)td->st.frames, td->pkt.down_count,
-                    td->pkt.c[0].x, td->pkt.c[0].y);
+            tactile_log(SLOG2_DEBUG1, "frame %llu down=%u (%d,%d)",
+                        (unsigned long long)td->st.frames, td->pkt.down_count,
+                        td->pkt.c[0].x, td->pkt.c[0].y);
         if (td->fault_after && td->st.frames >= td->fault_after) {
-            fprintf(stderr, "tactile: fault injection after %lu frames: crashing now\n",
-                    td->fault_after);
+            tactile_log(SLOG2_CRITICAL, "fault injection after %lu frames: crashing now",
+                        td->fault_after);
             raise(SIGSEGV);
         }
     }
@@ -191,8 +194,8 @@ static void *recv_thread(void *arg)
         MsgRegisterEvent(&ev, td->coid);
         td->iid = InterruptAttachEvent(td->pci.irq, &ev, _NTO_INTR_FLAGS_TRK_MSK);
         if (td->iid == -1)
-            fprintf(stderr, "tactile: InterruptAttachEvent(%d): %s, polling instead\n",
-                    td->pci.irq, strerror(errno));
+            tactile_log(SLOG2_WARNING, "InterruptAttachEvent(%d): %s, polling instead",
+                        td->pci.irq, strerror(errno));
     }
     /* a slow safety poll with interrupts, or the real poll without them */
     start_timer(td, td->iid == -1 ? (td->poll_ms ? td->poll_ms : 2) : 20);
@@ -259,7 +262,7 @@ static int read_surface(struct tdev *td)
     if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_SLOT, &abs, sizeof(abs)))
         nslots = abs.max + 1;   /* evdev: slots run min..max inclusive; vi_parser_init clamps */
     if (vpci_input_cfg(&td->pci, VIRTIO_INPUT_CFG_ABS_INFO, ABS_MT_POSITION_X, &abs, sizeof(abs)) == 0) {
-        fprintf(stderr, "tactile: '%s' is not a multitouch device\n", td->st.name);
+        tactile_log(SLOG2_ERROR, "'%s' is not a multitouch device", td->st.name);
         return -1;
     }
     td->xmin = (int32_t)abs.min;
@@ -310,14 +313,15 @@ void *mtouch_driver_init(const char *options)
     td->prio = 21;
     snprintf(td->stats_path, sizeof(td->stats_path), "/dev/tactile/stats");
     parse_options(td, options);
+    tactile_log_init((int)td->verbose);
 
     if (ThreadCtl(_NTO_TCTL_IO, 0) == -1) {     /* port I/O for PCI config on x86 */
-        fprintf(stderr, "tactile: ThreadCtl(_NTO_TCTL_IO): %s\n", strerror(errno));
+        tactile_log(SLOG2_ERROR, "ThreadCtl(_NTO_TCTL_IO): %s", strerror(errno));
         free(td);
         return NULL;
     }
     if (vpci_open(&td->pci, td->index, VIRTIO_PCI_DID_INPUT) != 0) {
-        fprintf(stderr, "tactile: no virtio-input device #%u: %s\n", td->index, strerror(errno));
+        tactile_log(SLOG2_ERROR, "no virtio-input device #%u: %s", td->index, strerror(errno));
         free(td);
         return NULL;
     }
@@ -338,7 +342,7 @@ void *mtouch_driver_init(const char *options)
     params.width = td->swap_xy ? td->st.height : td->st.width;
     params.height = td->swap_xy ? td->st.width : td->st.height;
     if (!(td->mt = mtouch_driver_attach(&params, &funcs))) {
-        fprintf(stderr, "tactile: mtouch_driver_attach failed\n");
+        tactile_log(SLOG2_ERROR, "mtouch_driver_attach failed");
         goto fail;
     }
 
@@ -352,7 +356,7 @@ void *mtouch_driver_init(const char *options)
     pthread_attr_setschedparam(&pattr, &sp);
     if ((err = pthread_create(&td->thread, &pattr, recv_thread, td)) == EPERM) {
         /* not allowed to set this priority (e.g. no "prio" ability): run at mtouch's own */
-        fprintf(stderr, "tactile: priority %u refused, using the inherited priority\n", td->prio);
+        tactile_log(SLOG2_WARNING, "priority %u refused, using the inherited priority", td->prio);
         err = pthread_create(&td->thread, NULL, recv_thread, td);
     }
     pthread_attr_destroy(&pattr);
@@ -361,9 +365,9 @@ void *mtouch_driver_init(const char *options)
     pthread_setname_np(td->thread, "tactile-rx");
 
     td->st.start_ns = cycles_to_ns(ClockCycles() - t_start);
-    fprintf(stderr, "tactile: '%s' ready: %u slots, %ux%u, irq %d, started in %llu us\n",
-            td->st.name, td->st.nslots, td->st.width, td->st.height, td->pci.irq,
-            (unsigned long long)(td->st.start_ns / 1000));
+    tactile_log(SLOG2_INFO, "'%s' ready: %u slots, %ux%u, irq %d, started in %llu us",
+                td->st.name, td->st.nslots, td->st.width, td->st.height, td->pci.irq,
+                (unsigned long long)(td->st.start_ns / 1000));
     return td;
 
 fail:

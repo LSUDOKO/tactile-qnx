@@ -1,4 +1,5 @@
 #include "virtio_pci.h"
+#include "log.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -114,7 +115,7 @@ int vpci_open(struct vpci *d, unsigned index, uint16_t did)
     }
     d->hdl = pci_device_attach(d->bdf, pci_attachFlags_EXCLUSIVE_OWNER, &err);
     if (d->hdl == NULL) {
-        fprintf(stderr, "tactile: pci_device_attach: %s\n", pci_strerror(err));
+        tactile_log(SLOG2_ERROR, "pci_device_attach: %s", pci_strerror(err));
         return -1;
     }
     /* memory decode and bus mastering on; INTx left enabled */
@@ -123,7 +124,7 @@ int vpci_open(struct vpci *d, unsigned index, uint16_t did)
     pci_device_write_cmd(d->hdl, cmd, NULL);
 
     if (map_caps(d) != 0) {
-        fprintf(stderr, "tactile: virtio capabilities not found or not mappable\n");
+        tactile_log(SLOG2_ERROR, "virtio capabilities not found or not mappable");
         vpci_close(d);
         errno = ENXIO;
         return -1;
@@ -147,7 +148,7 @@ int vpci_init_device(struct vpci *d)
     R32(c, CC_DFSELECT) = 1;
     hi = R32(c, CC_DF);
     if (!(hi & 1)) {                            /* VIRTIO_F_VERSION_1 is bit 32 */
-        fprintf(stderr, "tactile: device is not virtio 1.0\n");
+        tactile_log(SLOG2_ERROR, "device is not virtio 1.0");
         return -1;
     }
     R32(c, CC_GFSELECT) = 0;
@@ -156,7 +157,7 @@ int vpci_init_device(struct vpci *d)
     R32(c, CC_GF) = 1;
     R8(c, CC_STATUS) = ST_ACK | ST_DRIVER | ST_FEAT_OK;
     if (!(R8(c, CC_STATUS) & ST_FEAT_OK)) {
-        fprintf(stderr, "tactile: device refused our features\n");
+        tactile_log(SLOG2_ERROR, "device refused our features");
         return -1;
     }
     return 0;

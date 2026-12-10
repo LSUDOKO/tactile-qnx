@@ -11,7 +11,7 @@ CFLAGS  ?= -O2 -g -Wall -Wextra -std=gnu11
 OUT     := build/$(ARCH)
 
 CORE    := src/vinput.c src/virtq.c
-DRV     := src/mtouch_virtio.c src/virtio_pci.c src/stats.c $(CORE)
+DRV     := src/mtouch_virtio.c src/virtio_pci.c src/stats.c src/log.c $(CORE)
 
 all: $(OUT)/libmtouch-virtio.so $(OUT)/tactile-probe $(OUT)/tactile-guard $(OUT)/tactile-verify $(OUT)/fingerpaint
 
@@ -19,10 +19,10 @@ $(OUT):
 	mkdir -p $@
 
 $(OUT)/libmtouch-virtio.so: $(DRV) src/*.h | $(OUT)
-	$(QCC) $(CFLAGS) -shared -fPIC -o $@ $(DRV) -lpci -linputevents
+	$(QCC) $(CFLAGS) -shared -fPIC -o $@ $(DRV) -lpci -linputevents -lslog2
 
-$(OUT)/tactile-probe: tools/tactile-probe.c src/virtio_pci.c $(CORE) src/*.h | $(OUT)
-	$(QCC) $(CFLAGS) -o $@ tools/tactile-probe.c src/virtio_pci.c $(CORE) -lpci
+$(OUT)/tactile-probe: tools/tactile-probe.c src/virtio_pci.c src/log.c $(CORE) src/*.h | $(OUT)
+	$(QCC) $(CFLAGS) -o $@ tools/tactile-probe.c src/virtio_pci.c src/log.c $(CORE) -lpci -lslog2
 
 $(OUT)/tactile-guard: tools/tactile-guard.c | $(OUT)
 	$(QCC) $(CFLAGS) -o $@ tools/tactile-guard.c
@@ -53,10 +53,10 @@ build/host/tactile-guard: tools/tactile-guard.c
 	$(HOSTCC) $(HOSTCFLAGS) -o $@ $<
 
 # The real driver glue on the host: fake device below, fake mtouch above.
-build/host/test_driver: tests/test_driver.c src/mtouch_virtio.c src/stats.c $(CORE) src/*.h tests/qnx-shim/*/*.h
+build/host/test_driver: tests/test_driver.c src/mtouch_virtio.c src/stats.c src/log.c $(CORE) src/*.h tests/qnx-shim/*/*.h
 	mkdir -p build/host
 	$(HOSTCC) $(HOSTCFLAGS) -Wno-unused-parameter -Itests/qnx-shim -D_GNU_SOURCE -D_LARGEFILE64_SOURCE \
-		-pthread -o $@ tests/test_driver.c src/stats.c $(CORE)
+		-pthread -o $@ tests/test_driver.c src/stats.c src/log.c $(CORE)
 
 # Type-check the QNX-only files against minimal stand-ins of the QNX headers,
 # written from the QNX 8.0 docs. Catches typos and signature mistakes early;
@@ -66,6 +66,7 @@ check-qnx:
 	$(HOSTCC) $(SHIM) src/mtouch_virtio.c
 	$(HOSTCC) $(SHIM) src/virtio_pci.c
 	$(HOSTCC) $(SHIM) src/stats.c
+	$(HOSTCC) $(SHIM) src/log.c
 	$(HOSTCC) $(SHIM) tools/tactile-probe.c
 	$(HOSTCC) $(SHIM) tools/tactile-verify.c
 	$(HOSTCC) $(SHIM) tools/tactile-guard.c
