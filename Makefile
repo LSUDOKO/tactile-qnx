@@ -13,7 +13,7 @@ OUT     := build/$(ARCH)
 CORE    := src/vinput.c src/virtq.c
 DRV     := src/mtouch_virtio.c src/virtio_pci.c src/stats.c $(CORE)
 
-all: $(OUT)/libmtouch-virtio.so $(OUT)/tactile-probe $(OUT)/fingerpaint
+all: $(OUT)/libmtouch-virtio.so $(OUT)/tactile-probe $(OUT)/tactile-guard $(OUT)/fingerpaint
 
 $(OUT):
 	mkdir -p $@
@@ -24,6 +24,9 @@ $(OUT)/libmtouch-virtio.so: $(DRV) src/*.h | $(OUT)
 $(OUT)/tactile-probe: tools/tactile-probe.c src/virtio_pci.c $(CORE) src/*.h | $(OUT)
 	$(QCC) $(CFLAGS) -o $@ tools/tactile-probe.c src/virtio_pci.c $(CORE) -lpci
 
+$(OUT)/tactile-guard: tools/tactile-guard.c | $(OUT)
+	$(QCC) $(CFLAGS) -o $@ tools/tactile-guard.c
+
 $(OUT)/fingerpaint: apps/fingerpaint.c | $(OUT)
 	$(QCC) $(CFLAGS) -o $@ apps/fingerpaint.c -lscreen
 
@@ -31,15 +34,20 @@ $(OUT)/fingerpaint: apps/fingerpaint.c | $(OUT)
 HOSTCC     ?= cc
 HOSTCFLAGS := -O1 -g -Wall -Wextra -Werror -std=gnu11 -fsanitize=address,undefined
 
-test: build/host/test_vinput build/host/test_virtq build/host/test_driver
+test: build/host/test_vinput build/host/test_virtq build/host/test_driver build/host/tactile-guard
 	build/host/test_vinput
 	build/host/test_virtq
 	build/host/test_driver
 	python3 host/gesture.py --unit
+	sh tests/test_guard.sh build/host/tactile-guard
 
 build/host/test_%: tests/test_%.c $(CORE) src/*.h
 	mkdir -p build/host
 	$(HOSTCC) $(HOSTCFLAGS) -o $@ $< $(CORE)
+
+build/host/tactile-guard: tools/tactile-guard.c
+	mkdir -p build/host
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $<
 
 # The real driver glue on the host: fake device below, fake mtouch above.
 build/host/test_driver: tests/test_driver.c src/mtouch_virtio.c src/stats.c $(CORE) src/*.h tests/qnx-shim/*/*.h
