@@ -48,7 +48,7 @@ accel=tcg
 [ -w /dev/kvm ] && accel=kvm
 
 set -- qemu-system-x86_64 \
-    -accel "$accel" -smp 2 -m 2G \
+    -accel "$accel" -cpu max -smp 2 -m 2G \
     -kernel "$ifs" \
     -drive "file=$disk,format=$dfmt,if=ide" \
     -netdev "user,id=net0,hostfwd=tcp::$port-:22" -device virtio-net-pci,netdev=net0 \
