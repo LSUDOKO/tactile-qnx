@@ -65,6 +65,21 @@ These target the "Best Use of QNX-specific Technologies" prize.
 - [x] 6.5 Public GitHub repo with topics and tags.
 - [ ] 6.6 Submit on Devpost before **15 Dec 2026, 2:00 PM ET**.
 
+## Phase 7: product hardening
+`[~]` here means: logic tested on the host against the QNX header stand-ins, not yet run on QNX.
+- [~] 7.1 Optional Touch DDK axes: pressure, width, height, orientation, sequence id, advertised only when the device config has the axis.
+  - Check: `tests/test_driver.c` reads them back through the callbacks from a fake device with those axes.
+- [~] 7.2 Event-rate limit (`rate_us=`, `set_event_rate`): moves merged, touch and release never delayed.
+  - Check: 5 moves merged, newest position delivered after the interval, release immediate.
+- [~] 7.3 In-place recovery from `DEVICE_NEEDS_RESET`, with a release-all frame first.
+  - Check: two fingers down, device error, all-up packet, touch works again; a failed re-init aborts.
+- [~] 7.4 slogger2 logging with a stderr fallback (`src/log.c`).
+- [~] 7.5 Kernel trace event per packet (`trace=1`).
+- [~] 7.6 Stats: p50/p99, `coalesced`, `resets`, `echo reset`.
+- [x] 7.7 `gesture.py` scripts: `--play`, `--save`, `--repeat`; examples in `host/gestures/`.
+  - Check: unit round trip, and QEMU accepts every script in `--self-test`.
+- [x] 7.8 `make dist`, `docs/reference.md`, `CHANGELOG.md`.
+
 ## Stretch
 - [ ] Keyboard through `virtio-keyboard-pci`. Needs an io-hid registration API, which isn't documented for 8.0.
 - [ ] A QNX Hypervisor guest using the hypervisor's virtio-input vdev.
