@@ -1,0 +1,10 @@
+build/
+*.o
+*.so
+__pycache__/
+*.pyc
+.qmp.sock
+*.qcow2
+qemu-*.log
+.env
+.env.*
