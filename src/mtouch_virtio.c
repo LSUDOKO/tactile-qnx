@@ -281,6 +281,7 @@ void *mtouch_driver_init(const char *options)
     uint64_t t_start = ClockCycles();
     pthread_attr_t pattr;
     struct sched_param sp;
+    int err;
     mtouch_driver_params_t params;
     mtouch_driver_funcs_t funcs = {
         .get_contact_id  = get_contact_id,
@@ -336,7 +337,13 @@ void *mtouch_driver_init(const char *options)
     pthread_attr_setschedpolicy(&pattr, SCHED_FIFO);
     sp.sched_priority = (int)td->prio;
     pthread_attr_setschedparam(&pattr, &sp);
-    if (pthread_create(&td->thread, &pattr, recv_thread, td) != EOK)
+    if ((err = pthread_create(&td->thread, &pattr, recv_thread, td)) == EPERM) {
+        /* not allowed to set this priority (e.g. no "prio" ability): run at mtouch's own */
+        fprintf(stderr, "tactile: priority %u refused, using the inherited priority\n", td->prio);
+        err = pthread_create(&td->thread, NULL, recv_thread, td);
+    }
+    pthread_attr_destroy(&pattr);
+    if (err != EOK)
         goto fail;
     pthread_setname_np(td->thread, "tactile-rx");
 
