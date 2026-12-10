@@ -31,14 +31,21 @@ $(OUT)/fingerpaint: apps/fingerpaint.c | $(OUT)
 HOSTCC     ?= cc
 HOSTCFLAGS := -O1 -g -Wall -Wextra -Werror -std=gnu11 -fsanitize=address,undefined
 
-test: build/host/test_vinput build/host/test_virtq
+test: build/host/test_vinput build/host/test_virtq build/host/test_driver
 	build/host/test_vinput
 	build/host/test_virtq
+	build/host/test_driver
 	python3 host/gesture.py --unit
 
 build/host/test_%: tests/test_%.c $(CORE) src/*.h
 	mkdir -p build/host
 	$(HOSTCC) $(HOSTCFLAGS) -o $@ $< $(CORE)
+
+# The real driver glue on the host: fake device below, fake mtouch above.
+build/host/test_driver: tests/test_driver.c src/mtouch_virtio.c src/stats.c $(CORE) src/*.h tests/qnx-shim/*/*.h
+	mkdir -p build/host
+	$(HOSTCC) $(HOSTCFLAGS) -Wno-unused-parameter -Itests/qnx-shim -D_GNU_SOURCE -D_LARGEFILE64_SOURCE \
+		-pthread -o $@ tests/test_driver.c src/stats.c $(CORE)
 
 # Type-check the QNX-only files against minimal stand-ins of the QNX headers,
 # written from the QNX 8.0 docs. Catches typos and signature mistakes early;
