@@ -31,6 +31,8 @@ jobs:
       - name: gesture.py self-test against QEMU's QMP
         run: python3 host/gesture.py --self-test
       - name: End-to-end, QEMU virtio-multitouch to a guest running src/vinput.c
+        env:
+          TACTILE_E2E_BOOT_S: "240"
         run: |
           set +e
           python3 tests/e2e/run.py
