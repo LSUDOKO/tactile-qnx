@@ -30,6 +30,8 @@ jobs:
           sudo chmod a+r /boot/vmlinuz-* || true
       - name: gesture.py self-test against QEMU's QMP
         run: python3 host/gesture.py --self-test
+      - name: MCP server self-test, every tool against QEMU
+        run: python3 host/tactile_mcp.py --self-test
       - name: End-to-end, QEMU virtio-multitouch to a guest running src/vinput.c
         env:
           TACTILE_E2E_BOOT_S: "240"
