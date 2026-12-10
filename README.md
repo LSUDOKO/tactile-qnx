@@ -270,10 +270,11 @@ e2e: all scenarios passed
 | Parser, virtqueue, virtio-mmio transport | Run against QEMU's real device in CI (the two end-to-end passes above). |
 | Driver logic: packets, optional axes, rate limit, reset recovery, stats, logging | Run on the host against fakes of the QNX kernel, PCI and Touch DDK. |
 | Gesture player, MCP server, session recording | Run on the host, the first two against a real QEMU. |
-| virtio-pci transport and every QNX call (libpci, interrupts, resource manager, slogger2, Touch DDK, Screen) | Builds with QNX SDP 8.0 (`qcc` 12.2.0, x86_64) with no warnings: [build log](docs/evidence/qnx-build.txt). Not yet run on QNX. |
+| Whole project against the real QNX headers and libraries | Builds with QNX SDP 8.0 (`qcc` 12.2.0, x86_64) with no warnings: [build log](docs/evidence/qnx-build.txt). |
+| virtio-pci transport on QNX: libpci, BAR mapping, DMA queue, interrupt as a pulse | **Runs on QNX 8.0 in QEMU.** `tactile-probe` received 53 of 53 frames sent, up to ten fingers, in interrupt mode: [run log](docs/evidence/qnx-probe.txt). |
+| The driver inside `mtouch` with Screen (Touch DDK glue, stats file, slogger2, `fingerpaint`) | Built, not yet run on QNX: it needs the `mtouch` service and the VirtIO display packages added to the image. |
 
-Running in a QNX guest is the remaining step; logs go to
-[docs/evidence/](docs/evidence/) as they are captured.
+Logs go to [docs/evidence/](docs/evidence/) as they are captured.
 
 ## Research behind the design
 
