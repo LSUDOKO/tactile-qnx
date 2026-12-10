@@ -14,9 +14,6 @@ typedef uint16_t pci_cmd_t;
 #define PCI_ERR_OK        0
 #define PCI_BDF_NONE      ((pci_bdf_t)~0u)
 #define PCI_CCODE_ANY     ((pci_ccode_t)~0u)
-#define PCI_CMD_MEM       0x0002
-#define PCI_CMD_MASTER    0x0004
-#define PCI_CMD_INTX_OFF  0x0400
 
 typedef enum { pci_asType_e_NONE, pci_asType_e_MEM, pci_asType_e_IO } pci_asType_e;
 typedef enum { pci_reqType_e_UNSPECIFIED, pci_reqType_e_MANDATORY } pci_reqType_e;

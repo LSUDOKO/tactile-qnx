@@ -28,6 +28,11 @@
 #define ST_DRIVER_OK  4
 #define ST_FEAT_OK    8
 
+/* PCI command register bits (PCI Local Bus spec 6.2.2); <pci/pci.h> does not name them */
+#define PCI_CMD_MEM       0x0002    /* memory space decode */
+#define PCI_CMD_MASTER    0x0004    /* bus mastering, needed for the device's DMA */
+#define PCI_CMD_INTX_OFF  0x0400    /* interrupt disable */
+
 #define CAP_VNDR      0x09
 #define CAP_COMMON    1
 #define CAP_NOTIFY    2
