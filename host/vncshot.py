@@ -27,9 +27,11 @@ def recv_exact(sock, n):
     return bytes(buf)
 
 
-def grab(host, port, timeout=10.0):
-    """Returns (width, height, rgb bytes) of the server's framebuffer."""
-    with socket.create_connection((host, port), timeout=timeout) as s:
+def connect(host, port, timeout=10.0):
+    """Handshake with the server. Returns (socket, width, height); pixels will
+    arrive raw, 4 bytes each: blue, green, red, unused."""
+    s = socket.create_connection((host, port), timeout=timeout)
+    try:
         s.settimeout(timeout)
         version = recv_exact(s, 12)
         if not version.startswith(b"RFB "):
@@ -56,34 +58,59 @@ def grab(host, port, timeout=10.0):
         # SetPixelFormat: 32 bits, little endian, red at bit 16 (bytes on the wire: B G R x)
         s.sendall(struct.pack(">BxxxBBBBHHHBBBxxx", 0, 32, 24, 0, 1, 255, 255, 255, 16, 8, 0))
         s.sendall(struct.pack(">BxHi", 2, 1, 0))    # SetEncodings: raw only
-        s.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, width, height))    # full update request
+        return s, width, height
+    except BaseException:
+        s.close()
+        raise
 
-        rgb = bytearray(width * height * 3)
+
+def request(s, width, height, incremental=False):
+    """Ask for a framebuffer update (the whole display, or only what changed)."""
+    s.sendall(struct.pack(">BBHHHH", 3, int(incremental), 0, 0, width, height))
+
+
+def read_message(s, width, frame, bpp=4):
+    """Read one server message; rectangles are written into frame (width pixels
+    per row, bpp bytes per pixel: BGRX unless the caller set another format).
+    Returns the number of pixels updated (0 for other messages)."""
+    kind = recv_exact(s, 1)[0]
+    done = 0
+    if kind == 0:                                   # FramebufferUpdate
+        for _ in range(struct.unpack(">xH", recv_exact(s, 3))[0]):
+            x, y, w, h, enc = struct.unpack(">HHHHi", recv_exact(s, 12))
+            if enc != 0:
+                raise ConnectionError(f"unexpected VNC encoding {enc}")
+            data = recv_exact(s, w * h * bpp)
+            if x == 0 and w == width:               # full-width rectangle: one copy
+                frame[y * width * bpp:(y + h) * width * bpp] = data
+            else:
+                for row in range(h):
+                    dst = ((y + row) * width + x) * bpp
+                    frame[dst:dst + w * bpp] = data[row * w * bpp:(row + 1) * w * bpp]
+            done += w * h
+    elif kind == 1:                                 # SetColourMapEntries
+        recv_exact(s, 6 * struct.unpack(">xHH", recv_exact(s, 5))[1])
+    elif kind == 2:                                 # Bell
+        pass
+    elif kind == 3:                                 # ServerCutText
+        recv_exact(s, struct.unpack(">xxxI", recv_exact(s, 7))[0])
+    else:
+        raise ConnectionError(f"unexpected VNC message {kind}")
+    return done
+
+
+def grab(host, port, timeout=10.0):
+    """Returns (width, height, rgb bytes) of the server's framebuffer."""
+    s, width, height = connect(host, port, timeout)
+    with s:
+        frame = bytearray(width * height * 4)
+        request(s, width, height)
         covered = 0
         while covered < width * height:
-            kind = recv_exact(s, 1)[0]
-            if kind == 0:                           # FramebufferUpdate
-                for _ in range(struct.unpack(">xH", recv_exact(s, 3))[0]):
-                    x, y, w, h, enc = struct.unpack(">HHHHi", recv_exact(s, 12))
-                    if enc != 0:
-                        raise ConnectionError(f"unexpected VNC encoding {enc}")
-                    data = recv_exact(s, w * h * 4)
-                    for row in range(h):
-                        src = data[row * w * 4:(row + 1) * w * 4]
-                        dst = ((y + row) * width + x) * 3
-                        rgb[dst:dst + w * 3:3] = src[2::4]
-                        rgb[dst + 1:dst + w * 3:3] = src[1::4]
-                        rgb[dst + 2:dst + w * 3:3] = src[0::4]
-                    covered += w * h
-            elif kind == 1:                         # SetColourMapEntries
-                recv_exact(s, 6 * struct.unpack(">xHH", recv_exact(s, 5))[1])
-            elif kind == 2:                         # Bell
-                pass
-            elif kind == 3:                         # ServerCutText
-                recv_exact(s, struct.unpack(">xxxI", recv_exact(s, 7))[0])
-            else:
-                raise ConnectionError(f"unexpected VNC message {kind}")
-        return width, height, bytes(rgb)
+            covered += read_message(s, width, frame)
+    rgb = bytearray(width * height * 3)
+    rgb[0::3], rgb[1::3], rgb[2::3] = frame[2::4], frame[1::4], frame[0::4]
+    return width, height, bytes(rgb)
 
 
 def png(width, height, rgb):
