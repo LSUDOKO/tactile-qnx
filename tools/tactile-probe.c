@@ -26,6 +26,10 @@ static const char *code_name(uint16_t type, uint16_t code)
     case ABS_MT_TRACKING_ID: return "ABS_MT_TRACKING_ID";
     case ABS_MT_POSITION_X:  return "ABS_MT_POSITION_X";
     case ABS_MT_POSITION_Y:  return "ABS_MT_POSITION_Y";
+    case ABS_MT_PRESSURE:    return "ABS_MT_PRESSURE";
+    case ABS_MT_TOUCH_MAJOR: return "ABS_MT_TOUCH_MAJOR";
+    case ABS_MT_TOUCH_MINOR: return "ABS_MT_TOUCH_MINOR";
+    case ABS_MT_ORIENTATION: return "ABS_MT_ORIENTATION";
     }
     return "?";
 }
@@ -78,6 +82,11 @@ int main(int argc, char **argv)
     show_abs(&d, ABS_MT_TRACKING_ID, "ABS_MT_TRACKING_ID");
     show_abs(&d, ABS_MT_POSITION_X, "ABS_MT_POSITION_X");
     show_abs(&d, ABS_MT_POSITION_Y, "ABS_MT_POSITION_Y");
+    /* optional axes: printed only when the device has them */
+    show_abs(&d, ABS_MT_PRESSURE, "ABS_MT_PRESSURE");
+    show_abs(&d, ABS_MT_TOUCH_MAJOR, "ABS_MT_TOUCH_MAJOR");
+    show_abs(&d, ABS_MT_TOUCH_MINOR, "ABS_MT_TOUCH_MINOR");
+    show_abs(&d, ABS_MT_ORIENTATION, "ABS_MT_ORIENTATION");
 
     if (vpci_setup_queue(&d, 0, &q, 64, sizeof(struct virtio_input_event)) != 0) {
         fprintf(stderr, "queue setup failed\n");
