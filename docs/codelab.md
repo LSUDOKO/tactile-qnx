@@ -15,8 +15,9 @@ a virtqueue, turns them into touch frames, and survives its own crash.
   [myQNX](https://www.qnx.com/products/everywhere/). Install it with QNX
   Software Center; on Arch or other non-Ubuntu hosts, an Ubuntu 24.04
   container (distrobox) works well.
-- QEMU 8.1 or newer, which adds the `virtio-multitouch-pci` device, with the
-  virtio GPU and SDL or GTK display packages installed.
+- QEMU 8.1 or newer, which adds the `virtio-multitouch-pci` device.
+- A VNC viewer to watch the QNX display (optional; `host/vncshot.py` takes
+  pictures without one).
 - This repository: `git clone https://github.com/LSUDOKO/tactile-qnx`.
 
 ## 1. Check the parts that need no QNX
@@ -53,98 +54,100 @@ ls build/x86_64
 `mtouch` loads drivers by name: `driver = virtio` in its config means
 `libmtouch-virtio.so`. That is the whole naming contract.
 
-## 3. Make a QNX image and boot it with a touchscreen
+## 3. Make a QNX image and boot it with a touch device
 
-`mkqnximage` generates a QEMU image with Screen:
-
-```sh
-mkdir -p ~/qnx-image && cd ~/qnx-image
-mkqnximage --type=qemu --arch=x86_64 --graphics=yes \
-           --ssh-ident=$HOME/.ssh/id_ed25519.pub --build
-ls output/
-```
-
-Now boot that image with our launcher, which adds the touch device, a virtio
-GPU and a QMP socket for scripted gestures:
+The base SDP install lacks the touch service. In the QNX Software Center,
+open the **Available** tab, search for `Device Input`, and install
+**QNX SDP 8.0 Screen Device Input Utilities**. Then:
 
 ```sh
-cd ~/tactile-qnx
-host/run-qemu.sh ~/qnx-image/output
+host/make-image.sh ~/qnx-image          # in the shell where qnxsdp-env.sh is sourced
+host/run-qemu.sh ~/qnx-image/output     # on the host, where QEMU is installed
 ```
 
-The script finds the IFS and disk image in `output/`. If your release names
-them differently, set `TACTILE_IFS` and `TACTILE_DISK`. Run it with
-`--dry-run` to see the full QEMU command line.
+`make-image.sh` runs `mkqnximage` and adds, through its `local/snippets`
+files, everything touch needs: Screen, QNX's VNC server, `mtouch`, and the
+Tactile build. `run-qemu.sh` boots the image with `-device
+virtio-multitouch-pci`, a QMP socket for scripted gestures, and port
+forwards for ssh (2222) and VNC (5900). Run it with `--dry-run` to see the
+QEMU command line.
 
-`--ssh-ident` installs your public key for root, so the `ssh` and `scp`
-commands below need no password.
-
-If the guest does not boot or ssh does not answer, the image may expect a
-different machine setup. Run `mkqnximage --run` once, copy the QEMU command
-it starts, and add the two things Tactile needs:
-
-```
--device virtio-multitouch-pci,disable-legacy=on
--qmp unix:/tmp/tactile-qmp.sock,server=on,wait=off
-```
-
-## 4. Install and probe
-
-The image keeps `/system` read-only, so Tactile installs under `/data`:
+There is no QEMU window. QNX SDP 8.0 has no VirtIO display driver in the free
+licence's packages, so Screen runs on its **virtual display** with the
+software renderer, and QNX's own VNC server shows it. Open it with any VNC
+viewer at `localhost:5900`, or take a picture:
 
 ```sh
-ssh -p 2222 root@localhost mkdir -p /data/tmp-tactile
-scp -P 2222 -r build/x86_64 target/* root@localhost:/data/tmp-tactile/
-ssh -p 2222 root@localhost sh /data/tmp-tactile/install.sh /data/tmp-tactile
+host/vncshot.py localhost:5900 screen.png
 ```
 
-In the guest, check the device before involving `mtouch`:
+## 4. Look at what is running
 
 ```sh
-export PATH=/data/tactile/bin:$PATH
-tactile-probe -n 5
+ssh -p 2222 root@localhost
+pidin ar | grep -E "screen|vncserv|mtouch|tactile"
+cat /dev/tactile/stats
+slog2info | grep -i tactile
 ```
 
-`tactile-probe` finds PCI device `1af4:1052` (virtio-input), reads its name
-and axis ranges from the device config, and prints the first five frames you
-touch. QEMU reports a slot range of 0 to 10, which means **11** slots: the
-maximum is an index, not a count.
+You should see Screen, `vncserv`, `tactile-guard` and `mtouch`. The driver's
+start line in the system log looks like this:
 
-## 5. Run it
+```
+tactile.307224  driver  'QEMU Virtio MultiTouch' ready: 11 slots, 32768x32768, irq 11, started in 2506 us
+```
+
+QEMU reports a slot range of 0 to 10, which means **11** slots: the maximum
+is an index, not a count.
+
+To look at the raw device without `mtouch`, stop the driver first (the device
+has one owner) and run the probe:
 
 ```sh
-start-tactile.sh
+slay tactile-guard mtouch
+tactile-probe -n 5              # then play a gesture from the host
+start-tactile.sh                # bring touch back
+```
+
+## 5. Draw
+
+In the guest:
+
+```sh
 fingerpaint &
 ```
 
-`start-tactile.sh` starts `mtouch -r -c /data/tactile/etc/mtouch-tactile.conf`
-under `tactile-guard`. The config is short (set `display` to the display id in your graphics.conf):
+On the host:
+
+```sh
+host/gesture.py pinch
+host/gesture.py fingers --count 10
+host/gesture.py circle
+host/vncshot.py localhost:5900 screen.png
+```
+
+Each finger gets its own colour in `fingerpaint`. Touch with five fingers to
+clear the canvas. `fingerpaint -v` prints every touch event the app receives.
+
+The `mtouch` config that connects it all is short:
 
 ```
 begin mtouch
   driver = virtio
   display = 1
-  scaling = /data/tactile/etc/scaling-tactile.conf
+  scaling = /system/tactile/etc/scaling-tactile.conf
   options = index=0,prio=21,stats=/dev/tactile/stats
 end mtouch
 ```
 
-The scaling file maps the device's 32768 x 32768 surface onto the display
-(`1280x800:mode=scale`). Draw in the QEMU window with a touchscreen, or from
-the host:
-
-```sh
-host/gesture.py pinch
-host/gesture.py fingers --count 10
-```
+`mtouch` loads drivers by name: `driver = virtio` means
+`libmtouch-virtio.so`. The scaling file maps the device's 32768 x 32768
+surface onto the display (`1280x768:mode=scale`).
 
 To check the whole path without watching the screen, run
-`tests/qnx/verify-gestures.sh` on the host: it reads `mtouch`'s own event
-stream in the guest with `tactile-verify` while it plays six gestures, and
-passes when every gesture arrives with the right number of fingers.
-
-Each finger gets its own colour in `fingerpaint`. Touch with five fingers to
-clear the canvas.
+`tests/qnx/verify-gestures.sh` on the host. It starts `fingerpaint -v`, plays
+six gestures, and passes when the app saw the right number of fingers for
+each, every finger was released, and the driver delivered every frame.
 
 ## 6. Inside the driver
 
@@ -240,17 +243,16 @@ interrupts versus polls, the most fingers seen, and a histogram of the time
 from the interrupt pulse to the end of `mtouch_driver_process_packet()`,
 measured with `ClockCycles()`.
 
-Now load every CPU below the driver's priority and look again:
+Now load every CPU below the driver's priority and measure again. One script
+on the host does both runs and saves the result:
 
 ```sh
-load.sh start
-host/gesture.py circle          # on the host
-cat /dev/tactile/stats
-load.sh stop
+tests/qnx/latency-report.sh
 ```
 
 On a priority-scheduled kernel the histogram should barely move: the busy
-loops run at priority 10, and a touch at priority 21 preempts them.
+loops run at priority 10, and a touch at priority 21 preempts them. On the
+author's machine: mean 58 µs idle, mean 64 µs with both CPUs 99% busy.
 
 Two more things worth trying here:
 
@@ -267,16 +269,23 @@ and `coalesced` in the stats file counts the moves that were merged.
 ## 8. Crash it
 
 ```sh
-slay mtouch                 # stop the normal instance first
+slay tactile-guard mtouch   # stop the normal instance first
 start-tactile.sh fault      # the driver crashes every 300 frames
-host/gesture.py circle      # repeat a few times
-cat /tmp/tactile-guard.log
+fingerpaint -v &            # an app to watch
+cat /tmp/tactile-guard.log  # after playing a few gestures from the host:
+                            #   host/gesture.py circle --steps 100
 ```
 
 `fault=300` makes the driver raise `SIGSEGV` after 300 frames. Only the
 `mtouch` process dies; Screen and `fingerpaint` keep running. `tactile-guard`
 restarts `mtouch` and logs how long it took until `/dev/tactile/stats` was
-back. This is the microkernel argument for user-space drivers, measured.
+back: about 7 ms on the author's machine. This is the microkernel argument
+for user-space drivers, measured.
+
+One detail for app writers: when the driver process dies, Screen sends apps a
+close event for the *input device*. An app that quits on any close event dies
+with the driver. `fingerpaint` checks that the closed object is its own
+window (`apps/fingerpaint.c`).
 
 ## 9. Lock it down
 
@@ -295,7 +304,7 @@ client; for Claude Code, put this in `.mcp.json` in the repository:
 
 ```json
 {"mcpServers": {"tactile": {"command": "python3",
-  "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock"]}}}
+  "args": ["host/tactile_mcp.py", "--qmp", "/tmp/tactile-qmp.sock", "--vnc", "localhost:5900"]}}}
 ```
 
 Then ask the agent something like "take a screenshot of the QNX guest, then
@@ -307,7 +316,7 @@ Screen, so this tests the real input path, not a shortcut.
 ## 11. Record once, replay forever
 
 ```sh
-tactile-verify -o /data/session.json -s 1280x800 -t 30     # in the guest; draw something
+tactile-verify -o /data/session.json -s 1280x768 -t 30     # in the guest; draw something
 scp -P 2222 root@localhost:/data/session.json .
 host/gesture.py --play session.json                        # the same touches, same timing
 ```
