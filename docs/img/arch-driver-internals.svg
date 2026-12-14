@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" font-family="DejaVu Sans, Arial, sans-serif">
+<defs><marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#9aa4b2"/></marker></defs>
+<rect width="1600" height="980" fill="#101418"/>
+<text x="36" y="46" font-size="27" font-weight="bold" fill="#f2f4f7">2 · Inside the driver — libmtouch-virtio.so</text>
+<text x="36" y="72" font-size="14" fill="#9aa4b2">One process inside mtouch. Transports are swappable; parser, virtqueue and Touch DDK glue are shared.</text>
+<rect x="36" y="84" width="52" height="4" fill="#ff5a5f"/><rect x="92" y="84" width="52" height="4" fill="#3ecf8e"/><rect x="148" y="84" width="52" height="4" fill="#4ea1ff"/>
+<rect x="36" y="120" width="470" height="180" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="36" y="120" width="6" height="180" rx="3" fill="#ff5a5f"/>
+<text x="54" y="146" font-size="15" font-weight="bold" fill="#f2f4f7">TRANSPORTS  src/virtio_pci.c · virtio_mmio.c</text>
+<text x="54" y="168" font-size="12.5" fill="#9aa4b2">vpci_* API (same calls, either bus)</text>
+<text x="54" y="187" font-size="12.5" fill="#9aa4b2">PCI: cap walk · BAR mmap · INTx</text>
+<text x="54" y="206" font-size="12.5" fill="#9aa4b2">MMIO: fixed regs · INT_ACK write</text>
+<text x="54" y="225" font-size="12.5" fill="#9aa4b2">osdep.h isolates QNX vs test guest</text>
+<rect x="560" y="120" width="470" height="180" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="560" y="120" width="6" height="180" rx="3" fill="#3ecf8e"/>
+<text x="578" y="146" font-size="15" font-weight="bold" fill="#f2f4f7">SPLIT VIRTQUEUE  src/virtq.c</text>
+<text x="578" y="168" font-size="12.5" fill="#9aa4b2">DMA: desc | avail | used | buffers</text>
+<text x="578" y="187" font-size="12.5" fill="#9aa4b2">device-writes-only, 64 buffers</text>
+<text x="578" y="206" font-size="12.5" fill="#9aa4b2">pop used → copy → push back</text>
+<text x="578" y="225" font-size="12.5" fill="#9aa4b2">16-bit wrap proven: 200k events</text>
+<rect x="1090" y="120" width="470" height="180" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="1090" y="120" width="6" height="180" rx="3" fill="#4ea1ff"/>
+<text x="1108" y="146" font-size="15" font-weight="bold" fill="#f2f4f7">EVDEV PARSER  src/vinput.c</text>
+<text x="1108" y="168" font-size="12.5" fill="#9aa4b2">protocol B: SLOT / TRACKING_ID</text>
+<text x="1108" y="187" font-size="12.5" fill="#9aa4b2">POSITION_X/Y · SYN_REPORT = 1 frame</text>
+<text x="1108" y="206" font-size="12.5" fill="#9aa4b2">≤16 slots · dirty-frame gate</text>
+<text x="1108" y="225" font-size="12.5" fill="#9aa4b2">release-all for device reset</text>
+<rect x="36" y="360" width="470" height="210" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="36" y="360" width="6" height="210" rx="3" fill="#ffc145"/>
+<text x="54" y="386" font-size="15" font-weight="bold" fill="#f2f4f7">RECEIVE THREAD  tactile-rx · prio 21 FIFO</text>
+<text x="54" y="408" font-size="12.5" fill="#9aa4b2">InterruptAttachEvent → pulse</text>
+<text x="54" y="427" font-size="12.5" fill="#9aa4b2">MsgReceivePulse · ISR ack · Unmask</text>
+<text x="54" y="446" font-size="12.5" fill="#9aa4b2">20 ms safety poll (2 ms w/o IRQ)</text>
+<text x="54" y="465" font-size="12.5" fill="#9aa4b2">ClockCycles() timing t0 → return</text>
+<rect x="560" y="360" width="470" height="210" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="560" y="360" width="6" height="210" rx="3" fill="#c77dff"/>
+<text x="578" y="386" font-size="15" font-weight="bold" fill="#f2f4f7">TOUCH DDK GLUE  src/mtouch_virtio.c</text>
+<text x="578" y="408" font-size="12.5" fill="#9aa4b2">mtouch_driver_attach(capabilities)</text>
+<text x="578" y="427" font-size="12.5" fill="#9aa4b2">1 process_packet() per frame</text>
+<text x="578" y="446" font-size="12.5" fill="#9aa4b2">callbacks: id / down / coords / count</text>
+<text x="578" y="465" font-size="12.5" fill="#9aa4b2">optional: pressure·size·orient·seq·rate</text>
+<rect x="1090" y="360" width="470" height="210" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="1090" y="360" width="6" height="210" rx="3" fill="#00d1d1"/>
+<text x="1108" y="386" font-size="15" font-weight="bold" fill="#f2f4f7">RATE LIMIT + RECOVERY</text>
+<text x="1108" y="408" font-size="12.5" fill="#9aa4b2">rate_us: moves merged, touch/release</text>
+<text x="1108" y="427" font-size="12.5" fill="#9aa4b2">never delayed · coalesced counter</text>
+<text x="1108" y="446" font-size="12.5" fill="#9aa4b2">DEVICE_NEEDS_RESET → release-all</text>
+<text x="1108" y="465" font-size="12.5" fill="#9aa4b2">→ vpci_reinit() in place</text>
+<rect x="36" y="640" width="470" height="170" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="36" y="640" width="6" height="170" rx="3" fill="#3ecf8e"/>
+<text x="54" y="666" font-size="15" font-weight="bold" fill="#f2f4f7">STATS RESMGR  src/stats.c  /dev/tactile/stats</text>
+<text x="54" y="688" font-size="12.5" fill="#9aa4b2">cat: frames, IRQs, latency histogram</text>
+<text x="54" y="707" font-size="12.5" fill="#9aa4b2">p50 / p99 · echo reset clears</text>
+<text x="54" y="726" font-size="12.5" fill="#9aa4b2">own OCB allocator (mtouch overrides it)</text>
+<rect x="560" y="640" width="470" height="170" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="560" y="640" width="6" height="170" rx="3" fill="#4ea1ff"/>
+<text x="578" y="666" font-size="15" font-weight="bold" fill="#f2f4f7">LOG + TRACE  src/log.c</text>
+<text x="578" y="688" font-size="12.5" fill="#9aa4b2">slogger2 (mtouch buffer, else &#x27;tactile&#x27;)</text>
+<text x="578" y="707" font-size="12.5" fill="#9aa4b2">stderr fallback · severities</text>
+<text x="578" y="726" font-size="12.5" fill="#9aa4b2">trace=1 → one USER trace / packet</text>
+<rect x="1090" y="640" width="470" height="170" rx="12" fill="#1a2129" stroke="#3a4656"/>
+<rect x="1090" y="640" width="6" height="170" rx="3" fill="#ff5a5f"/>
+<text x="1108" y="666" font-size="15" font-weight="bold" fill="#f2f4f7">FAULT INJECTION  fault=N</text>
+<text x="1108" y="688" font-size="12.5" fill="#9aa4b2">raise(SIGSEGV) after N frames</text>
+<text x="1108" y="707" font-size="12.5" fill="#9aa4b2">proves guard restart on real QNX</text>
+<text x="1108" y="726" font-size="12.5" fill="#9aa4b2">7–12 ms touch-back (measured)</text>
+<line x1="506" y1="210" x2="560" y2="210" stroke="#3ecf8e" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="1030" y1="210" x2="1090" y2="210" stroke="#4ea1ff" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M1150,300 L1150,330 L950,330 L950,360" fill="none" stroke="#4ea1ff" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M795,300 L795,330 L400,330 L400,360" fill="none" stroke="#ffc145" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="506" y1="465" x2="560" y2="465" stroke="#c77dff" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="1030" y1="465" x2="1090" y2="465" stroke="#00d1d1" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="795" y1="570" x2="795" y2="640" stroke="#3ecf8e" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="1325" y1="570" x2="1325" y2="640" stroke="#ff5a5f" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1564" y="964" font-size="11" fill="#9aa4b2" text-anchor="end">TACTILE  ·  QNX 8.0 virtio multitouch  ·  Apache-2.0</text>
+</svg>

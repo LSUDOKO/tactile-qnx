@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0
+
+Submission-grade README: rendered architectures and judging proof maps. No code changes.
+
+- Six rendered architecture diagrams (`docs/img/arch-{system,driver-internals,touch-sequence,virtio-transport,recovery,testing-ci}.{svg,png}`),
+  each zooming into the previous, plus the Excalidraw drawing kept as the editable original.
+- The same architecture as live Mermaid blocks (flowchart, sequence, recovery) that GitHub renders.
+- New README sections: contents, quickstart, at-a-glance, features in depth, QNX in depth
+  (exactly how/why each QNX technology is used), threading/priority/timing model, wire
+  formats, security model, judge's verification checklist, troubleshooting, honest known
+  limits, roadmap, Devpost submission checklist, complete repository tree.
+- All pre-existing README content, screenshots, GIFs, evidence tables and research kept.
+
 ## 0.6.0
 
 Brand, proof and the demo film.

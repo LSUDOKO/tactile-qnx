@@ -23,9 +23,11 @@
 <p align="center">
   <a href="https://tactile-qnx.adoranto737.workers.dev">Website</a> ·
   <a href="#demo">Demo</a> ·
-  <a href="#see-it-work-step-by-step">Step by step</a> ·
-  <a href="#how-it-works">Architecture</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#architecture-gallery-rendered">Architecture</a> ·
+  <a href="#qnx-in-depth--exactly-how-qnx-is-used-and-why">QNX in depth</a> ·
   <a href="#features">Features</a> ·
+  <a href="#judging-criteria-at-a-glance">Judging</a> ·
   <a href="docs/codelab.md">Codelab</a> ·
   <a href="docs/reference.md">Reference</a> ·
   <a href="docs/evidence/">Evidence</a> ·
@@ -33,6 +35,34 @@
 </p>
 
 ![Tactile: a virtio multitouch driver for QNX 8.0](docs/img/banner.png)
+
+## Contents
+
+- [About](#about) — what it is, measured results on QNX 8.0
+- [Quickstart](#quickstart) — host checks in 2 minutes, QNX in ~15
+- [Demo](#demo) — narrated 93-second film, live gesture GIFs
+- [How it works](#how-it-works) — the touch path, host to app
+- [Architecture gallery (rendered)](#architecture-gallery-rendered) — 6 rendered diagrams + live Mermaid
+  - [1 System](#1--system-architecture--one-touch-host-to-app)
+  - [2 Driver internals](#2--inside-the-driver--libmtouch-virtioso)
+  - [3 Touch sequence](#3--sequence--anatomy-of-a-single-touch-frame)
+  - [4 Virtio transport + virtqueue](#4--virtio-transport--split-virtqueue-memory)
+  - [5 Crash recovery](#5--crash-isolation--recovery--the-microkernel-proof)
+  - [6 Testing & proof pipeline](#6--testing--proof-pipeline--how-every-claim-is-checked)
+- [See it work, step by step](#see-it-work-step-by-step) — real screenshots, GIFs, logs
+- [Why](#why) — the gap this closes, and what goes beyond a driver
+- [Features](#features) — full feature table · [in depth](#features-in-depth)
+- [QNX in depth — exactly how QNX is used, and why](#qnx-in-depth--exactly-how-qnx-is-used-and-why)
+- [Threading, priority & timing model](#threading-priority--timing-model)
+- [Wire formats](#wire-formats--what-actually-travels-between-the-pieces)
+- [Security model](#security-model)
+- [Judging criteria at a glance](#judging-criteria-at-a-glance) + [judge's verification checklist](#judges-verification-checklist)
+- [Evidence of QNX use](#evidence-of-qnx-use)
+- [Repository layout](#repository-layout) · [complete tree](#complete-repository-tree)
+- [Build](#build) · [Run in QEMU](#run-in-qemu) · [Driver options](#driver-options)
+- [Testing](#testing) — host, QEMU e2e, and on QNX 8.0
+- [Troubleshooting](#troubleshooting) · [Known limits](#known-limits-honest-status) · [Roadmap](#roadmap)
+- [Research behind the design](#research-behind-the-design) · [License](#license)
 
 ## About
 
@@ -54,6 +84,44 @@ Software category.
 | Driver latency (interrupt pulse to `mtouch` hand-off) | mean 67 µs, 99% under 256 µs |
 | Same, with both CPUs busy at a lower priority | mean 74 µs, 99% under 256 µs, worst frame 1.1 ms |
 | Driver crash (injected) | touch back in 7 to 12 ms after each of 10 crashes; Screen and the app kept running |
+
+### At a glance
+
+| | |
+|---|---|
+| **Deliverable** | `libmtouch-virtio.so` — a QNX Touch DDK driver, built with QNX SDP 8.0 (`qcc`), Apache-2.0 |
+| **Proves itself on** | QNX 8.0 in QEMU/KVM (see [evidence](docs/evidence/)); host logic in CI on every push |
+| **Transports** | virtio-pci (modern, `1af4:1052`) and virtio-mmio v2 — same `vpci_*` code path |
+| **Input** | up to 10 simultaneous fingers (11 device slots), tap / swipe / pinch / rotate / circle |
+| **Beyond the driver** | MCP server for AI agents · record-on-hardware → replay-in-VM · supervisor + fault injection · security policy |
+| **Code** | ~4,800 lines of C/Python across `src/`, `tools/`, `apps/`, `host/`, `tests/` — every non-QNX piece unit-tested with ASan/UBSan |
+
+## Quickstart
+
+No QNX installed yet? The host checks need only a C compiler and Python 3:
+
+```sh
+git clone https://github.com/LSUDOKO/tactile-qnx && cd tactile-qnx
+make test        # parser, virtqueue (200k events), driver glue vs fake QNX, guard, gestures, MCP — all must pass
+make check-qnx   # every QNX source type-checked against header stand-ins
+make e2e         # optional, needs qemu-system-x86_64: QEMU's real device → our parser (PCI + MMIO passes)
+```
+
+With QNX SDP 8.0 (free non-commercial licence from [myQNX](https://www.qnx.com/products/everywhere/),
+plus the *Screen Device Input Utilities* package for `mtouch`):
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+make                                   # → build/x86_64/{libmtouch-virtio.so, tactile-probe, tactile-guard, tactile-verify, fingerpaint}
+host/make-image.sh ~/qnx-image         # QNX image: Screen virtual display + vncserv + mtouch + Tactile at boot
+host/run-qemu.sh ~/qnx-image/output    # boots with -device virtio-multitouch-pci, QMP socket, SSH :2222, VNC :5900
+host/gesture.py fingers --count 10     # from a second terminal: ten real fingers in the guest
+host/vncshot.py localhost:5900 screen.png
+```
+
+In the guest (`ssh -p 2222 root@localhost`): `fingerpaint &`, then `cat /dev/tactile/stats`.
+Full walk-through with pictures: [See it work, step by step](#see-it-work-step-by-step) ·
+guided tutorial: [docs/codelab.md](docs/codelab.md).
 
 ## Demo
 
@@ -82,6 +150,137 @@ virtio device, the Tactile driver, `mtouch` and Screen.*
 *Drawn in Excalidraw. The editable source is
 [docs/img/architecture.excalidraw](docs/img/architecture.excalidraw): open it at
 [excalidraw.com](https://excalidraw.com) with File, Open.*
+
+## Architecture gallery (rendered)
+
+Six rendered diagrams (PNG + SVG source in `docs/img/arch-*.{png,svg}`, brand palette from
+[docs/brand.md](docs/brand.md)), then the same system as live Mermaid that GitHub renders
+and anyone can edit. Start with #1; each later diagram zooms into one box of the previous.
+
+### 1 · System architecture — one touch, host to app
+
+![System architecture: host tools and AI agent → QEMU virtio device → QNX guest (mtouch + Tactile driver, Screen, guard) → app](docs/img/arch-system.png)
+
+*What to look for:* no simulator anywhere — the touch crosses QMP → QEMU's real
+`virtio-multitouch` device → DMA virtqueue → QNX pulse → Touch DDK → Screen. The MCP
+agent and `gesture.py` enter at the same QMP door a finger would.
+
+### 2 · Inside the driver — `libmtouch-virtio.so`
+
+![Driver internals: transports, split virtqueue, evdev parser, receive thread, Touch DDK glue, rate limit and recovery, stats resource manager, logging, fault injection](docs/img/arch-driver-internals.png)
+
+*What to look for:* file names on every box. Transports (`virtio_pci.c`/`virtio_mmio.c`)
+hide behind one `vpci_*` API; `virtq.c` and `vinput.c` are portable C with no QNX headers,
+which is exactly why they are unit-testable on the host. The receive thread, stats
+resource manager and Touch DDK glue are the QNX-specific parts.
+
+### 3 · Sequence — anatomy of a single touch frame
+
+![Sequence of one touch frame from host encoding through QEMU, kernel pulse, driver drain, mtouch, Screen scaling to the app, with the latency timing point](docs/img/arch-touch-sequence.png)
+
+*What to look for:* `t0 = ClockCycles()` at pulse receipt — latency is measured to the
+return of `mtouch_driver_process_packet()`, not guessed. Below: the failure branches
+(poll fallback, move coalescing, device-reset recovery) on the same timeline.
+
+### 4 · Virtio transport + split virtqueue memory
+
+![Virtio transport handshake (reset → acknowledge → driver → VERSION_1 → FEATURES_OK → queue 0 → DRIVER_OK) and the DMA memory layout desc | avail | used | buffers](docs/img/arch-virtio-transport.png)
+
+*What to look for:* PCI and MMIO negotiate the identical state machine — the bus differs,
+the protocol doesn't. One contiguous DMA allocation holds the whole ring; buffers are
+device-write-only, so a full queue is flow control, never an overwrite.
+
+### 5 · Crash isolation & recovery — the microkernel proof
+
+![Crash recovery: fault injection kills only the mtouch process, Screen and the app keep running, tactile-guard restarts mtouch and touch returns in 7–12 ms; separate lane for in-place device-reset recovery](docs/img/arch-recovery.png)
+
+*What to look for:* process boundaries are the safety mechanism. `fault=300` crashes the
+driver mid-stroke in the demo film while the app keeps drawing — that is QNX process
+isolation doing work a monolithic kernel cannot.
+
+### 6 · Testing & proof pipeline — how every claim is checked
+
+![Testing pipeline: host unit tests, QNX type-check, QEMU self-tests, two-pass end-to-end against QEMU's real device, and on-QNX-8.0 evidence logs, wired into CI](docs/img/arch-testing-ci.png)
+
+*What to look for:* each tier proves a different thing and no tier fakes another —
+host tests prove logic, QEMU proves the device protocol, QNX 8.0 proves the claim.
+CI (`.github/workflows/ci.yml`) runs the first four tiers on every push.
+
+### The same architecture as live Mermaid (editable)
+
+GitHub renders these blocks; copy them into any Mermaid viewer to edit. They are kept
+deliberately identical in meaning to the rendered PNGs above.
+
+```mermaid
+flowchart LR
+    subgraph HOST["Host (Linux)"]
+        G[gesture.py<br/>scripted gestures]
+        MCP[tactile_mcp.py<br/>MCP server for AI agents]
+        V[vncshot.py / vncrec.py]
+    end
+    subgraph QEMU["QEMU"]
+        DEV["virtio-multitouch-pci / -device<br/>evdev protocol B · virtqueue in guest RAM"]
+        QMP[QMP socket<br/>input-send-event]
+    end
+    subgraph GUEST["QNX 8.0 guest"]
+        MT["mtouch + libmtouch-virtio.so<br/>tactile-rx prio 21 FIFO · tactile-stats"]
+        SCR[Screen virtual display<br/>vncserv :5900]
+        APP[fingerpaint / any Screen app]
+        GUARD[tactile-guard supervisor]
+        LOG[slogger2]
+    end
+    G -->|mtt frames| QMP --> DEV
+    MCP -->|screenshot + touch tools| QMP
+    DEV -->|DMA used-ring + INTx pulse| MT
+    MT -->|mtouch_driver_process_packet<br/>scaling → SCREEN_EVENT_MTOUCH| SCR --> APP
+    SCR -->|VNC :5900| V
+    GUARD -.->|restart on crash, timed| MT
+    MT -.-> LOG
+```
+
+```mermaid
+sequenceDiagram
+    actor H as Host gesture / AI agent
+    participant Q as QEMU virtio device
+    participant K as QNX kernel
+    participant R as tactile-rx prio 21
+    participant M as mtouch Touch DDK
+    participant S as Screen to App
+    H->>Q: QMP input-send-event (mtt begin/data)
+    Q->>Q: write evdev B events into virtqueue buffer
+    Q->>K: INTx interrupt
+    K->>R: pulse on channel (line masked)
+    Note over R: t0 = ClockCycles()
+    R->>R: read ISR (ack), drain virtqueue, parse protocol B
+    R->>M: mtouch_driver_process_packet() — once per frame
+    M->>M: callbacks get id/down/coords/count (+ optional axes)
+    M->>S: scaled, SCREEN_EVENT_MTOUCH_TOUCH/MOVE/RELEASE
+    S-->>H: visible on VNC display
+    Note over R,M: latency = pulse receipt → process_packet return (mean ≈67 µs idle)
+   opt move inside rate_us interval
+    R->>R: coalesce — newest position kept, touch/release never delayed
+    end
+    opt DEVICE_NEEDS_RESET
+    R->>R: release-all frame, re-init device in place
+    end
+```
+
+```mermaid
+flowchart TD
+    F[Frame arrives<br/>pulse or 20 ms poll] --> D[drain virtqueue]
+    D --> P{vi_parser_feed<br/>SYN_REPORT + dirty?}
+    P -->|no| D
+    P -->|yes| C{Same contacts<br/>and too_soon?}
+    C -->|yes, move| CO[Coalesce: pending=1, coalesced++]
+    CO --> D
+    C -->|no / touch / release| DL[deliver: process_packet + latency histogram + optional trace]
+    DL --> FI{fault=N reached?}
+    FI -->|no| D
+    FI -->|yes| CRASH[SIGSEGV → mtouch dies →<br/>tactile-guard restarts, touch back 7–12 ms]
+    TICK[Timer tick] --> NR{DEVICE_NEEDS_RESET?}
+    NR -->|yes| REC[release-all → vpci_reinit → carry on]
+    NR -->|no| D
+```
 
 One touch, from the host to the app:
 
@@ -310,6 +509,131 @@ Every option, the stats format, logging, tracing and the tools are described
 in [docs/reference.md](docs/reference.md). Changes are in
 [CHANGELOG.md](CHANGELOG.md).
 
+## Features in depth
+
+### Transports — one driver, two buses (`src/virtio_pci.c`, `src/virtio_mmio.c`, `src/osdep.h`)
+
+Both transports expose the identical `vpci_*` API (`virtio_pci.h`), so everything above
+them — virtqueue, parser, Touch DDK glue, recovery — is written once. PCI discovers the
+device through libpci and walks the vendor-capability list (`0x09`) to map the four virtio
+windows (common, notify, ISR, device config) with `mmap_device_memory()`. MMIO maps a
+fixed 0x200-byte register block and verifies the `virt` magic, device id 18 and version 2
+(legacy v1 is refused with a log line that says why). The only OS-specific surface is
+`osdep.h`: map/unmap device memory and allocate DMA — QNX implements it in
+`osdep_qnx.c`, the e2e test guest implements it on Linux, and the transport file is
+byte-identical in both. That is also why the MMIO transport could be proven against
+QEMU's real device in CI before any Arm/QNX-Hypervisor run exists.
+
+### Split virtqueue, device-writes-only (`src/virtq.c`)
+
+virtio-input's event queue is unusual: the driver never sends data, it only posts empty
+buffers for the device to fill. `virtq_init()` lays out one descriptor per buffer
+(`VIRTQ_DESC_F_WRITE`), publishes all of them in the avail ring, and the receive loop is
+*pop used → copy the 8-byte `virtio_input_event` out → push the buffer straight back →
+notify*. Ring indices are 16-bit and wrap; `tests/test_virtq.c` drives 200,000 events
+through a 64-entry queue against a simulated device to prove the wrap, and `virtq_pop()`
+drops (never overruns) a used entry whose id is out of range. `SEQ_CST` fences publish
+ring entries before indices, in both directions.
+
+### Protocol B parser (`src/vinput.c`)
+
+One `vi_parser` holds a `vi_frame` (per-slot contacts) plus the currently selected slot.
+`ABS_MT_SLOT` selects (out-of-range slots set `slot = -1` and their data is counted as
+`ignored`), `ABS_MT_TRACKING_ID == -1` lifts the finger (keeping its id so `mtouch` sees
+the same id go up), position/pressure/major/minor/orientation update the selected contact,
+and a `SYN_REPORT` returns a complete frame **only if something changed** (`dirty` gate) —
+so idle polls and `BTN_TOUCH` noise never reach `mtouch`. `vi_same_contacts()` compares
+slot+tracking-id sets to classify pure moves for the rate limiter, and
+`vi_parser_release_all()` synthesises the all-up frame after a device reset.
+
+### Touch DDK glue (`src/mtouch_virtio.c`)
+
+`mtouch_driver_init()` is the whole contract: parse the `options =` string, open the
+device, read its surface (`read_surface()`: name, slot count = max+1, X/Y ranges, and
+which optional axes exist), announce exactly those capabilities, zero-initialise
+`mtouch_driver_params_t` (see *What running on QNX taught us* — the real struct has
+undocumented fields), attach with a callback table, then start the receive thread.
+Per frame, `deliver()` copies the parser frame and calls
+`mtouch_driver_process_packet()` **once**. Callbacks are small pure reads of that frame:
+contact id = slot index (stable, unique, always `< max_touchpoints` — evdev tracking ids
+are unbounded and only logged), `is_contact_down`, `get_down_count`, and `get_coords`
+applying panel orientation (`swap_xy` first, then `invert_x/y`, normalised to start at 0).
+Optional callbacks (`get_touch_pressure/width/height/orientation`) are registered **only**
+when the device config advertises the axis; height falls back to width for round contacts.
+`get_seq_id()` increments per *event* from the device handle — learned on QNX: the library
+calls it with `packet == NULL`, and a per-frame id makes its queue replay the previous
+finger's data. `set_event_rate()` lets `mtouch`'s own `min_event_interval` reach the
+driver at run time (magic-checked device handle, atomic store).
+
+### Real-time receive path
+
+The thread blocks in `MsgReceivePulse()` on a private channel. Interrupts arrive as
+pulses (`InterruptAttachEvent(..., _NTO_INTR_FLAGS_TRK_MSK)`): the kernel masks the line
+until `InterruptUnmask()`, so an interrupt storm during drain is impossible by
+construction. A `timer_create()` pulse polls every 20 ms as a safety net (and every 2 ms,
+or `poll=MS`, when there is no interrupt), and every tick also checks
+`DEVICE_NEEDS_RESET`. The thread runs `SCHED_FIFO` at priority 21 (`prio=`), named
+`tactile-rx`; if the priority is refused (e.g. no `priority` ability under secpol) it logs
+a warning and runs at `mtouch`'s priority instead of failing init — a behaviour pinned by
+`tests/test_driver.c`. `ThreadCtl(_NTO_TCTL_IO)` is taken in both `init` and the thread,
+because PCI config access and interrupt attach need it from the calling thread.
+
+### Observability — stats, logging, tracing
+
+`/dev/tactile/stats` is a real QNX resource manager (`dispatch_create()` +
+`resmgr_attach()`, read/write handlers, offset-aware reads) served by its own
+`tactile-stats` thread: device, slots, surface, IRQ, interrupts vs polls, events, frames,
+ignored, max fingers down, rate-limit state, coalesced moves, resets, start-up time, and a
+16-bucket log2 latency histogram with mean/max and p50/p99
+(`stats_percentile_us()` rounds up, so p99 of 10 samples is the 10th).
+`echo reset > /dev/tactile/stats` clears a measurement (root-only, `0644` attr) while
+keeping device identity. Two QNX traps are handled in code: `mtouch` overrides
+`iofunc_ocb_calloc()`, so the stats mount installs its own OCB allocator
+(`stats_ocb_calloc/free` in `stats.c`); and logging goes through slogger2's fallback
+chain in `log.c` — `mtouch`'s own buffer first (prefixed `tactile:`), else a registered
+`tactile` buffer set, else stderr — so a secpol that blocks slogger2 degrades to stderr,
+never to silence or a crash. `trace=1` adds one kernel USER trace event per packet
+(`_NTO_TRACE_USERFIRST + 100`, frame № + latency µs) for `tracelogger`/System Profiler.
+
+### Recovery & fault injection
+
+Three distinct failures, three mechanisms: **(1) Device reset requested**
+(`VIRTIO_STATUS_NEEDS_RESET`): lift every finger first (the device has forgotten them —
+otherwise touches stick forever), then `vpci_reinit()` re-runs reset → negotiate → queue 0;
+counted in `resets`; if re-init fails the driver exits `CRITICAL` and the supervisor takes
+over. **(2) Interrupt silence:** the timer poll delivers anyway; `polls` in stats proves
+which path carried the traffic. **(3) Driver crash:** `fault=N` raises `SIGSEGV` after N
+frames; only the `mtouch` process dies, `tactile-guard -d` notices the stats path vanish
+and restarts it, logging touch-back time. Measured on QNX 8.0: 6.7–12.0 ms over 10 crashes,
+Screen and `fingerpaint` PIDs unchanged. `fingerpaint` itself documents the app-side trap:
+Screen sends a close event for the *input device* when the driver process dies, and apps
+must check the object is their own window (`apps/fingerpaint.c`).
+
+### Host tooling, MCP/AI, and record→replay
+
+`host/gesture.py` encodes gestures as QMP `mtt` events (one `input-send-event` call = one
+frame = one `SYN_REPORT` in the guest): tap, swipe (1–10 fingers), pinch, rotate, fingers,
+circle, plus JSON scripts (`--play/--save/--repeat`, timed `times` replay with >5 s pauses
+capped) — the same script format `tactile-verify -o` records from *any* QNX touch driver,
+so a gesture captured on a real panel becomes a VM regression test. `host/tactile_mcp.py`
+is a stdio MCP server with eight validated tools (`screenshot`, `tap`, `long_press`,
+`swipe`, `pinch`, `rotate`, `play_script`, `driver_stats`): bad coordinates return a
+readable tool error and **nothing is sent to the guest**. Screenshots work against the
+QNX guest's own `vncserv` (`--vnc`) or QEMU's display. `vncshot.py`/`vncrec.py` share one
+dependency-free VNC client for stills and real-speed recordings. `make-image.sh` +
+`run-qemu.sh` close the loop: one command to a bootable QNX image with touch at boot.
+
+### Demo app & tools on target
+
+`fingerpaint` (Screen) draws one colour trail per finger from the same palette the brand
+uses, clears on five fingers, prints every event with `-v`, and posts once per drained
+batch — measured before/after on QNX: posting per-event dropped touches under fast
+multi-finger input (22/24 touches, 618/880 moves); batching restored 24/24 and 880/880
+(`docs/evidence/qnx-fingerpaint-batch.txt`). `tactile-probe` talks to the raw device with
+no `mtouch` involved; `tactile-verify` counts gestures from `mtouch -r` and records
+sessions; `load.sh` busy-loops every CPU below driver priority for the latency-under-load
+check. Full option/tool reference: [docs/reference.md](docs/reference.md).
+
 ## Judging criteria at a glance
 
 | Criterion | What to look at |
@@ -318,6 +642,85 @@ in [docs/reference.md](docs/reference.md). Changes are in
 | **Design** | Drop-in: install, write one `mtouch` config line (`driver = virtio`), and every Screen app gets multitouch. Ships with a probe tool, a stats file, system logging, a supervisor, a security policy, a QEMU launcher, a gesture player with scripts, session recording and replay, an MCP server for AI agents, a demo app, a reference guide and a codelab. |
 | **Potential impact** | Touch HMIs are QNX's core market (automotive, medical, industrial). Tactile lets those teams build and test multitouch HMIs in QEMU and in CI, before boards exist, replay touch sessions recorded on real panels, and let AI testers operate the HMI. The mmio transport targets QNX guests on Arm and on the QNX Hypervisor, where the documented guest driver is Linux's. QNX's process isolation and fixed-priority scheduling are what make the driver restartable and its latency bounded under load, and both are measured: a mean latency that moves from 67 to 74 µs with every CPU busy, and touch back 7 to 12 ms after a crash. |
 | **Innovation and AI** | We found no public virtio-input touch driver for QNX 8.0. An MCP server turns the driver into hands and eyes for AI agents: screenshot, then touch, through the same path as a finger. Tactile treats the driver as an untrusted process: measured latency, a live stats endpoint, injected faults with timed recovery, self-repair after a device reset, and a policy that grants only what it uses, following the driver-isolation research below. |
+
+### Judge's verification checklist
+
+Every row is runnable or readable in minutes. *Pass signal* is what success looks like.
+
+| Criterion | Do this | Pass signal |
+|---|---|---|
+| Technological implementation | `make test && make check-qnx` | all unit suites + type-check pass (ASan/UBSan, no warnings) |
+| Technological implementation | `host/gesture.py --self-test && host/tactile_mcp.py --self-test` | QEMU accepts every gesture and every MCP tool, incl. a PNG screenshot |
+| Technological implementation | `make e2e` | two passes, 6/6 gestures each, frames sent == frames parsed (PCI and MMIO) |
+| Technological implementation | open [docs/evidence/qnx-mtouch.txt](docs/evidence/qnx-mtouch.txt) | driver ready line, prio-21 thread in `pidin`, 150/150 frames, app counts exact |
+| Best use of QNX tech | open [qnx-latency.txt](docs/evidence/qnx-latency.txt) + [qnx-recovery.txt](docs/evidence/qnx-recovery.txt) | 67 µs idle → 74 µs loaded; 10 crashes, touch back 6.7–12.0 ms, app alive |
+| Design | watch the [demo film](docs/video/tactile-demo.mp4), skim [codelab](docs/codelab.md) | drop-in install (`driver = virtio`), probe/stats/guard/secpol all present |
+| Potential impact | read [Why](#why) + record→replay in [reference](docs/reference.md) | VM HMI touch testing before boards exist; panel sessions replay in CI |
+| Innovation & AI | `host/tactile_mcp.py --unit`, then the MCP GIF below | agent screenshots → touches through the real driver path; bad input rejected safely |
+| Completeness | `ls docs/evidence/ docs/img/arch-*.png` | 8 evidence logs, 6 rendered architectures, step-by-step screenshots/GIFs |
+
+## QNX in depth — exactly how QNX is used, and why
+
+The table under [Evidence of QNX use](#evidence-of-qnx-use) lists the APIs; this section
+explains the choices behind them — what each QNX mechanism buys, and what was rejected.
+
+- **Touch DDK + `mtouch` service (the architecture decision).** Tactile is a *library*
+  loaded by QNX's own `mtouch` (`driver = virtio` → `libmtouch-virtio.so`), not a private
+  daemon speaking a custom protocol to apps. Everything downstream — scaling
+  (`WxH:mode=scale`), `/dev/mtouch` event files, Screen `SCREEN_EVENT_MTOUCH_*` delivery —
+  is stock QNX, so every existing Screen app gets multitouch with zero changes, and any
+  future `mtouch` feature applies for free. The cost (inheriting `mtouch`'s quirks: its
+  OCB allocator, its daemonising, its undocumented struct fields) is documented with fixes
+  in *What running on QNX taught us*.
+- **Microkernel process isolation + supervisor.** Because the driver lives in the
+  `mtouch` *process*, a crash is a process exit, not a kernel panic: kernel, Screen and
+  apps survive by construction. `tactile-guard` turns that property into a measured
+  guarantee (restart + timed recovery), following the Nooks/driver-isolation literature.
+  A monolithic driver could not offer "the app kept drawing while the driver segfaulted."
+- **Pulse-based interrupts (`InterruptAttachEvent` + `MsgReceivePulse`).** QNX's idiom:
+  interrupts become messages a thread can `MsgReceive` with a timeout — which is what
+  makes one loop handle IRQ pulses, timer-tick polls, reset checks and shutdown pulses
+  uniformly. `_NTO_INTR_FLAGS_TRK_MSK` masks the line until `InterruptUnmask()`, bounding
+  interrupt storms during drain. The 20 ms safety poll covers lost interrupts; stats
+  (`interrupts` vs `polls`) prove the IRQ path carries the traffic (150 vs 1 in evidence).
+- **Fixed-priority scheduling (`SCHED_FIFO`, prio 21).** Touch latency budget is dominated
+  by scheduling, not parsing. Priority 21 over the 98%-busy load loops at priority 10 is
+  the experiment in `qnx-latency.txt`: mean moves 67.1 → 73.6 µs. The refusal fallback
+  (run at `mtouch`'s priority, warn loudly) keeps the driver *usable* under a secpol that
+  denies the `priority` ability instead of failing to start — tested on host.
+- **Resource manager for `/dev/tactile/stats`.** A filesystem path is the most QNX-native
+  observability surface there is: `cat`, `echo reset`, `ssh`, and the MCP `driver_stats`
+  tool all read the same file, no socket protocol to invent or secure. The write side is
+  root-only by file attribute.
+- **DMA via `mmap(MAP_PHYS|MAP_ANON)` + `mem_offset64()`.** Physically contiguous,
+  uncached, and — unlike a driver/ifs allocation — needs **no special kernel ability**,
+  which is why the secpol grant list stays at six abilities. `mem_offset64()` yields the
+  bus address handed to the device's queue registers.
+- **libpci + `mmap_device_memory()`.** Device discovery, exclusive-owner attach, BAR
+  reading and IRQ reporting come from QNX's PCI server; the driver only walks the virtio
+  capability list from config space (`0x34` pointer, id `0x09`, 48-entry guard against a
+  corrupt list) and maps each window `PROT_NOCACHE`. Bus-master + memory-decode are set,
+  INTx deliberately left enabled (MSI-X vector is set to `0xffff` = none).
+- **slogger2 with graceful degradation.** `log.c` chains process-default buffer →
+  own `tactile` buffer set → stderr. Severities are used semantically (`CRITICAL` only
+  when the driver is about to die/exit). `slog2info | grep tactile:` finds everything.
+- **Kernel tracing (`trace_logi`, USER class).** `trace=1` puts each packet on the same
+  timeline as the scheduler in `tracelogger`/System Profiler — (frame №, latency µs) —
+  so "what ran between the interrupt and my app" is answerable. Off by default (one event
+  per packet is a lot of trace bandwidth).
+- **Security policy (`target/secpol-tactile.txt`).** Type `mtouch_tactile_t` grants
+  exactly `io, interrupt, mem_phys, pathspace, public_channel, priority` — each annotated
+  with the call that needs it, each narrowable further (`interrupt:11`, BAR ranges).
+  Written, not yet applied on a booted image (honest gap, see Known limits).
+- **Screen (consumer side).** `fingerpaint` uses stock `SCREEN_EVENT_MTOUCH_*` +
+  `SCREEN_PROPERTY_TOUCH_ID`; its batch-post fix and close-event guard are the two
+  app-writer lessons the codelab teaches. The guest image uses Screen's *virtual display*
+  + QNX's own `vncserv` because SDP 8.0's free licence ships no VirtIO display driver —
+  input is unaffected, display is where the workaround lives.
+- **Clocks (`ClockCycles()` + `SYSPAGE_ENTRY(qtime)`) and timers (`timer_create`,
+  `CLOCK_MONOTONIC`).** Cycle-counter reads time the pulse→packet path in nanoseconds
+  with no syscall in the hot path; monotonic timers drive the safety poll and the
+  reset-check tick immune to wall-clock steps.
 
 ## Evidence of QNX use
 
@@ -339,6 +742,61 @@ in [docs/reference.md](docs/reference.md). Changes are in
 | `/dev/mtouch/touch_display0` and `mtouch_event_t` (`mtouch -r`) | `tools/tactile-verify.c` |
 | Security policy (`secpolcompile`, `on -T`); abilities `io`, `interrupt`, `mem_phys`, `pathspace`, `public_channel`, `priority` | `target/secpol-tactile.txt` |
 | `on -p` priorities for the load test | `target/load.sh` |
+
+## Threading, priority & timing model
+
+Three threads exist because of Tactile (plus `mtouch`'s own), all named for `pidin`:
+
+| Thread | Priority | Blocks on | Role |
+|---|---|---|---|
+| `tactile-rx` (receive) | 21 `SCHED_FIFO` (`prio=`, fallback: inherited) | `MsgReceivePulse()` | IRQ/timer pulses → drain → parse → `process_packet()`. The only thread on the latency path. |
+| `tactile-stats` | inherited | dispatch block | Serves `/dev/tactile/stats` reads/writes. Detached; failure to register only warns. |
+| `tactile-guard` (separate process) | normal | stats-path poll (1 ms, `-d` mode) | Restarts `mtouch` on death, logs recovery time to `/tmp/tactile-guard.log`. |
+
+Timing invariants: the IRQ line stays **masked** from pulse receipt until
+`InterruptUnmask()` after drain (no nested interrupt storms); `t0` is taken immediately
+after `MsgReceivePulse()` returns, using `ClockCycles()` converted via
+`SYSPAGE_ENTRY(qtime)->cycles_per_sec`; the rate limiter compares against the *last
+delivery* cycle count with an atomic load (written by `mtouch`'s thread through
+`set_event_rate()`, read by `tactile-rx` — no lock on the hot path); a queued move is
+flushed on the next event or tick once the interval passes. Shutdown is a `PULSE_STOP`
+pulse + `pthread_join` + `InterruptDetach` + `timer_delete` (`mtouch_driver_fini()`),
+mirrored by `teardown()` on every init-failure path.
+
+## Wire formats — what actually travels between the pieces
+
+| Hop | Format | Defined in |
+|---|---|---|
+| Host → QMP | JSON-RPC `input-send-event`, `mtt` events `{type: begin/update/end/data, slot, tracking-id, axis, value}`; coordinates are fractions ×32767 | `host/gesture.py: encode()` |
+| QEMU device → guest RAM | `struct virtio_input_event` (8 B: `u16 type, u16 code, u32 value`, little-endian) in WRITE-only virtqueue buffers | `src/vinput.h`, `src/virtq.h` |
+| Device config | select/subsel protocol: write cfg[0..1], read size cfg[2], payload cfg[8..] (`virtio_input_absinfo` = min/max/fuzz/flat/res) | `src/vinput.c: vi_cfg_read()` |
+| Driver → `mtouch` | one `mtouch_driver_process_packet(mt, &pkt, td, 0)` per changed `SYN_REPORT`; `mtouch` reads it back via the callback table | `src/mtouch_virtio.c: deliver()` |
+| `mtouch` → app | `SCREEN_EVENT_MTOUCH_TOUCH/MOVE/RELEASE` with `SCREEN_PROPERTY_TOUCH_ID`, scaled per `scaling-tactile.conf` | `apps/fingerpaint.c` |
+| Driver → user | text stats file (see [reference](docs/reference.md)); slogger2 lines; optional USER trace events | `src/stats.c`, `src/log.c` |
+| Gesture scripts | JSON `{"interval": s, "times"?: [ms…], "frames": [{"slot": [x, y]}]}` — appears=begin, stays=move, missing=end | `host/gesture.py: from_script()` |
+| MCP client → server | JSON-RPC 2.0 over stdio; tools `screenshot/tap/long_press/swipe/pinch/rotate/play_script/driver_stats`, fraction coordinates, validated before anything is sent | `host/tactile_mcp.py` |
+
+## Security model
+
+Tactile needs six abilities under its security-policy type (`target/secpol-tactile.txt`,
+type `mtouch_tactile_t`) and nothing else:
+
+| Ability | Why | Narrow it to |
+|---|---|---|
+| `io` | `ThreadCtl(_NTO_TCTL_IO)` — PCI config I/O on x86 (`src/virtio_pci.c`) | — (x86 port I/O) |
+| `interrupt` | `InterruptAttachEvent()` on the virtio INTx line | `interrupt:11` (your line) |
+| `mem_phys` | `mmap_device_memory()` for BAR/MMIO windows | the BAR range from `tactile-probe`/`pci-tool` |
+| `pathspace`, `public_channel` | `resmgr_attach()` for `/dev/tactile/stats` | — |
+| `priority` | receive thread at `SCHED_FIFO` 21 | without it the driver warns and runs inherited |
+
+Deliberately *not* needed: the DMA queue (`MAP_PHYS|MAP_ANON` requires no ability),
+root-owned files (installs under `/data/tactile`, stats writes are root-only by
+attribute), or network access in the guest driver (all host-side tools are separate
+Python processes). Failure posture is degrade-and-log, never crash: priority refused →
+inherited priority; slogger2 unreachable → stderr; stats registration fails → warning,
+driver runs on; secpol blocks tracing → `trace=1` simply has no effect. Honest status:
+the policy file is written and host-tested logic covers the fallbacks, but it has not
+yet been applied to a booted image with `secpolcompile` (see Known limits).
 
 ## Repository layout
 
@@ -600,6 +1058,79 @@ and the [QNX 8.0 documentation](https://www.qnx.com/developers/docs/8.0/) for th
 Touch DDK, `mtouch`, libpci, interrupts, slogger2, tracing and security policies.
 
 Paper links found with Consensus. Upgrade to Consensus Pro to include more data like study design and key takeaways for every result.: https://consensus.app/pricing/?utm_source=claude_desktop
+
+## Troubleshooting
+
+| Symptom | Check | Fix |
+|---|---|---|
+| `make` fails / `qcc` not found | SDP sourced? Screen Device Input Utilities installed? | `source ~/qnx800/qnxsdp-env.sh`; install the package from QNX Software Center (see [Build](#build)) |
+| `no virtio-input device #0` | QEMU started with the device? | `host/run-qemu.sh` adds `-device virtio-multitouch-pci`; or set `index=`/`mmio=` in options |
+| Gestures sent, nothing draws | stats moving? `cat /dev/tactile/stats` in guest | `frames` stuck at 0 → check slog2 (`slog2info \| grep tactile:`), IRQ vs polls, and that `mtouch` loaded *our* `.so` (`LD_LIBRARY_PATH` in `start-tactile.sh`) |
+| `interrupt: … polling instead` in log | INTx line taken / no IRQ from PCI server | driver polls every 2 ms and still delivers; check `polls` climbing in stats |
+| Priority refused warning | secpol `priority` ability missing | either add the ability or accept inherited priority (latency degrades gracefully, driver still runs) |
+| `tactile-probe` finds nothing while `mtouch` runs | device has one owner | stop the driver first: `slay tactile-guard mtouch`, probe, then `start-tactile.sh` |
+| App exits when driver crashes | Screen close-event handling | check the closed object is your window before quitting (see `apps/fingerpaint.c`) |
+| Stats file missing after restart | guard log | `cat /tmp/tactile-guard.log` — it records each death and touch-back time |
+| No QEMU window / display | by design on the free licence | use VNC (`localhost:5900`) or `host/vncshot.py`; see *Why VNC and not the QEMU window* |
+| `make e2e` exits 77 in CI | runner lacks KVM/kernel access | reported as a skip with a warning, never a silent pass; run locally for the real check |
+
+## Known limits (honest status)
+
+Proven on QNX 8.0: PCI transport, protocol B parsing, Touch DDK glue incl. rate limiting,
+stats resmgr, slogger2, crash recovery, MCP tools, record/replay. **Not yet run on QNX**
+(code written, host-tested, device-tested in the Linux e2e guest where applicable):
+
+- virtio-mmio transport on Arm `virt` or under the QNX Hypervisor's `virtio-input` vdev
+- pressure / contact-size / orientation axes (QEMU's device doesn't advertise them;
+  host-pass-through devices would)
+- in-place `DEVICE_NEEDS_RESET` recovery against a real resetting device
+- security policy applied to a booted image; `trace=1` events read with `tracelogger`
+
+Known `mtouch` quirk (documented in [reference](docs/reference.md)): its raw event file
+repeats the second finger for 3+ finger packets — Screen apps receive every finger, and
+`verify-gestures.sh` therefore checks through a Screen app. With a rate limit,
+`frames + coalesced` can exceed frames sent (a held move is delivered later).
+
+## Roadmap
+
+1. MMIO transport on QEMU Arm `virt` (`ARCH=aarch64le`, `-device virtio-multitouch-device`)
+   and under the QNX Hypervisor vdev — code and options (`mmio=ADDR,irq=N`) already exist.
+2. Apply `secpol-tactile.txt` to a booted image; read `trace=1` in System Profiler on QNX.
+3. virtio-keyboard companion (blocked upstream: no documented io-hid registration API for 8.0).
+4. One-line image integration: a `mkqnximage` snippet any QNX image can include.
+
+## Submission checklist (Devpost-ready)
+
+- [x] Runs on QNX 8.0 in QEMU; numbers in [evidence](docs/evidence/) (8 logs)
+- [x] Category: **Low-level Software** — copy-ready text in [docs/devpost.md](docs/devpost.md)
+- [x] Demo film < 3 min, no third-party music: [docs/video/tactile-demo.mp4](docs/video/tactile-demo.mp4) + [shot list](docs/video-script.md)
+- [x] Public repo, CI green (`make test`, `check-qnx`, QEMU self-tests, e2e), Apache-2.0
+- [x] Landing page: https://tactile-qnx.adoranto737.workers.dev (`site/`, Cloudflare)
+- [x] Codelab for the codelab prize: [docs/codelab.md](docs/codelab.md)
+- [ ] Upload film to YouTube, paste link + repo link into Devpost (**deadline 15 Dec 2026, 2:00 PM ET**)
+
+## Complete repository tree
+
+```
+src/          driver: mtouch_virtio.c (Touch DDK glue, rx thread) · virtio_pci.c / virtio_mmio.c
+              (transports) · virtq.c (split virtqueue) · vinput.c (protocol B parser)
+              stats.c (/dev/tactile/stats resmgr) · log.c (slogger2) · osdep_qnx.c (DMA/map)
+tools/        tactile-probe (raw device) · tactile-guard (supervisor) · tactile-verify (mtouch reader/recorder)
+apps/         fingerpaint (Screen demo app, one trail per finger)
+target/       mtouch + scaling config · secpol policy · install/start/load scripts
+host/         make-image.sh · run-qemu.sh · gesture.py · tactile_mcp.py · vncshot.py · vncrec.py · gestures/
+tests/        test_vinput.c · test_virtq.c · test_driver.c · test_guard.sh · test_record.py
+              e2e/ (Linux-guest PCI pass + MMIO-on-microvm pass) · qnx/ (verify-gestures, latency-report) · qnx-shim/
+docs/         codelab.md · reference.md · devpost.md · brand.md · video-script.md
+docs/evidence/  qnx-build · qnx-probe · qnx-mtouch · qnx-verify-gestures · qnx-latency · qnx-recovery
+              qnx-fingerpaint-batch · e2e-linux-guest (.txt logs)
+docs/img/     logo/banner (brand) · architecture.excalidraw + png · arch-*.{svg,png} (6 rendered diagrams)
+              screens/ (freeze terminal shots) · gif/ (guest recordings)
+docs/video/   tactile-demo.mp4 (93 s narrated film) · poster.jpg     docs/film/ soundtrack generator + VO lines
+site/         landing page (Cloudflare Workers, wrangler.jsonc)      .github/workflows/ci.yml
+Makefile      make / make test / make check-qnx / make e2e / make dist
+README.md     this file · PLAN.md build plan · CHANGELOG.md
+```
 
 ## License
 
