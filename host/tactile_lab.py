@@ -200,9 +200,10 @@ def compare_grids(a, b):
 def diff_png(w, h, actual, golden, bad, cell=CELL):
     """Actual screen, golden strokes in dim grey under it, mismatched cells framed in red."""
     out = bytearray(actual)
+    ink = lambda px, i: abs(px[i] - BG[0]) + abs(px[i + 1] - BG[1]) + abs(px[i + 2] - BG[2]) > 60
     for i in range(0, len(out), 3):
-        if out[i:i + 3] == bytes(BG) and golden[i:i + 3] != bytes(BG):
-            out[i:i + 3] = b"\x50\x50\x50"
+        if not ink(out, i) and ink(golden, i):
+            out[i:i + 3] = b"\x60\x60\x60"
     for r, c in bad:
         for y in range(r * cell, min(h, (r + 1) * cell)):
             for x in range(c * cell, min(w, (c + 1) * cell)):
@@ -470,7 +471,8 @@ def unit():
     assert bad > 0 and inked >= bad and all(0 <= r < 3 and 0 <= c < 4 for r, c in cells)
     # PNG round trip through vncshot's encoder, and the diff image decodes too
     assert read_png(vncshot.png(w, h, a)) == (w, h, a)
-    assert read_png(diff_png(w, h, mirrored, a, cells))[:2] == (w, h)
+    dw, dh, drgb = read_png(diff_png(w, h, mirrored, a, cells))
+    assert (dw, dh) == (w, h) and drgb[(30 * w + 10) * 3:(30 * w + 10) * 3 + 3] == b"\x60\x60\x60"   # golden shown grey
     try:
         read_png(b"GIF89a")
         raise AssertionError("not a PNG accepted")
