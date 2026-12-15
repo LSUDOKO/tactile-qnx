@@ -1,0 +1,3 @@
+guard: started mtouch; /dev/tactile/stats present after 39.9 ms
+guard: /dev/tactile/stats is gone, the driver process died; restart 1
+guard: touch back after 22.3 ms (/dev/tactile/stats present)

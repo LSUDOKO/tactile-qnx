@@ -1,0 +1,25 @@
+event type 2
+touch   id 0 at 998,230
+fingerpaint: 246 touch events, 1 fingers down
+event type 2
+release id 0 at 998,230
+
+---- /dev/tactile/stats
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  2
+polls       0
+events      8
+frames      2
+ignored     0
+max_down    1
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    11924
+latency_us  mean 428.5 max 749.1  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 128 us, p99 < 1024 us
+  <    128 us  1
+  <   1024 us  1

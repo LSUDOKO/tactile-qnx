@@ -1,0 +1,1 @@
+{"name": "tap", "description": "One tap, left of centre: the simplest touch must land on the right pixel.", "max_mean_latency_us": 16667, "interval": 0.016, "frames": [{"0": [0.22, 0.3]}, {}]}

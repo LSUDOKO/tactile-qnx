@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0
+
+Touch HMI regression lab.
+
+- `host/tactile_lab.py`: boots QNX guests (or attaches to running ones), replays gesture cases
+  through the driver, and checks frames, touches and releases, finger count, positions, the
+  screen against a golden screenshot, and a latency budget. JUnit and Markdown reports, exit
+  status 1 on failure. `--guests N` shares cases across parallel guests; `--inject` restarts
+  the driver with wrong options or an injected crash to prove the gate fails.
+- `tests/lab/`: eight cases and their golden screenshots recorded on QNX 8.0, plus one saved by
+  an MCP session.
+- MCP server 0.7.0: `save_test` writes the agent's touches as a lab case.
+- `host/run-qemu.sh`: `TACTILE_SNAPSHOT=1` (QEMU `-snapshot`) and `TACTILE_MEM`.
+- Evidence in `docs/evidence/lab/`: stock driver 9/9 on two guests; `invert_x=1`, `rate_us=100000`
+  and `fault=40` each caught; an MCP session replayed, then caught with `swap_xy=1`.
+- README, Devpost text, codelab (step 12) and reference cover the lab.
+
 ## 0.7.0
 
 Submission-grade README: rendered architectures and judging proof maps. No code changes.

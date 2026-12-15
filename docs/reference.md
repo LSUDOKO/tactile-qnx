@@ -173,6 +173,8 @@ host/gesture.py tap|swipe|pinch|rotate|fingers|circle [options]
 host/gesture.py --play FILE [--repeat N]      # play a gesture script
 host/gesture.py pinch --save FILE             # write a built-in gesture as a script
 host/tactile_mcp.py --qmp SOCKET              # MCP server for AI agents (stdio)
+host/tactile_lab.py CASES... --attach SOCK,SSH,VNC | --image DIR [--guests N]
+                    [--inject OPTS] [--update-golden] [--out DIR]   # touch HMI regression lab
 tests/qnx/verify-gestures.sh                  # play six gestures, check what mtouch saw
 tests/qnx/latency-report.sh                   # idle and loaded latency into docs/evidence/
 ```
@@ -196,11 +198,36 @@ library. Register it with an MCP client:
 | `pinch`, `rotate` | Two fingers around a centre. |
 | `play_script` | Any multi-finger gesture, as script frames. |
 | `driver_stats` | The driver's stats file, read over ssh. Set `TACTILE_SSH`, for example `ssh -p 2222 root@localhost`, where the server runs. |
+| `save_test` | Saves every touch sent so far in the session as `tests/lab/cases/<name>.json`, a case the regression lab replays. `name` is 1 to 48 lower-case letters, digits or dashes; an existing case is replaced only with `overwrite: true`. Empties the session. |
 
 Coordinates are fractions of the screen, `0,0` at the top left. Bad input
 comes back as a tool error the agent can read and correct; nothing is sent
 to the guest in that case. The touches travel the same path as a finger:
 QEMU's device, the Tactile driver, `mtouch`, Screen, the app.
+
+### Regression lab
+
+`host/tactile_lab.py` replays lab cases into QNX guests and checks the result.
+A case is a gesture script with optional `name` (default: the file name),
+`description` and `max_mean_latency_us`. Cases live in `tests/lab/cases/`,
+their golden screenshots in `tests/lab/golden/<name>.png`.
+
+| Option | Meaning |
+|---|---|
+| `--attach QMP,SSHPORT,VNCPORT` | Use a running guest; repeat for several. |
+| `--image DIR --guests N` | Boot N guests from `DIR` with `run-qemu.sh` (`TACTILE_SNAPSHOT=1`, 1 GB each, free ports from 2232/5932), and stop them at the end. |
+| `--inject OPTS` | Restart `mtouch` with these driver options added, for example `invert_x=1`, `rate_us=100000` or `fault=40`. With `--attach` the stock configuration is put back afterwards. |
+| `--update-golden` | Write each case's screenshot as its golden. |
+| `--out DIR` | Where the report goes (default `build/lab`): `report.md`, `junit.xml`, and per case `<name>.png`, `<name>.log` (app log and driver stats), `<name>-diff.png` on a screen mismatch, and `guestN-guard.log` if the driver was restarted. |
+| `--unit` | The host-side checks, no guest needed (part of `make test`). |
+
+Checks per case: `clean` (blank canvas before), `frames` (stats frames equal
+frames sent), `touches` (one touch and one release per finger, from
+`fingerpaint -v`), `fingers` (most down at once), `positions` (each touch
+within 6 px), `screen` (at most 2% of inked 16-px cells differ from the
+golden, one-cell tolerance), and `latency` (mean under the case's budget).
+In the guest the lab runs one `fingerpaint -v` and its own `tactile-guard`,
+with its files in `/dev/shmem`. Exit status 1 if any case failed.
 
 ### Gesture scripts
 
@@ -244,7 +271,8 @@ does not use `mkqnximage --graphics=yes`.
 `TACTILE_SSH_PORT` (default 2222), `TACTILE_VNC_PORT` (default 5900),
 `TACTILE_SLOT` (PCI slot of the touch device), and `TACTILE_GPU` with
 `TACTILE_DISPLAY` to add a QEMU display device for an image that has a
-driver for one.
+driver for one, `TACTILE_MEM` (default 2G), and `TACTILE_SNAPSHOT=1` to never
+write the disk image (QEMU `-snapshot`), so several guests can share it.
 
 A build installed with `target/install.sh` under `/data/tactile` takes
 precedence over the one in the image, so a driver change needs no image
@@ -263,6 +291,13 @@ rebuild.
   held move that is delivered later counts in both.
 - The virtio-mmio transport, the optional axes, device-reset recovery and the
   security policy have not been run on QNX yet.
+- After the driver process dies, `mtouch` starts again with no fingers down:
+  a finger that was down at the crash never gets its release (seen in the
+  regression lab's fault-injection run).
+- The regression lab's `touches` and `positions` checks read `fingerpaint`'s
+  log; `frames`, `screen` and `latency` work with any Screen app. It expects
+  the `make-image.sh` layout (`/system/tactile`), and on an attached guest it
+  leaves its own `tactile-guard` and `fingerpaint -v` running.
 
 ## Packaging
 

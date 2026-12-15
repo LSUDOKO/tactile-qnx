@@ -325,6 +325,54 @@ host/gesture.py --play session.json                        # the same touches, s
 driver. On a board with a real panel, the same command captures a real
 person's gestures for replay in the VM.
 
+## 12. Gate a touch UI in CI
+
+`host/tactile_lab.py` turns the guest into a test rig. With the guest from
+step 3 still running (QMP socket, SSH on 2222, VNC on 5900):
+
+```sh
+host/tactile_lab.py tests/lab/cases/*.json --attach /tmp/tactile-qmp.sock,2222,5900
+```
+
+For each case it clears `fingerpaint`'s canvas, plays the gesture, and checks
+that the driver delivered every frame, the app saw a touch and a release for
+every finger, each touch landed within 6 px of where the script put it, and
+the screen matches the case's golden screenshot. The report is in
+`build/lab/report.md`, with `junit.xml` beside it for your CI server; the
+exit status is non-zero if any case failed.
+
+Now break the driver on purpose and watch the gate catch it. `--inject`
+restarts `mtouch` with extra driver options for the run, here a mirrored
+panel:
+
+```sh
+host/tactile_lab.py tests/lab/cases/*.json --attach /tmp/tactile-qmp.sock,2222,5900 --inject invert_x=1
+```
+
+The position and screen checks fail, and `build/lab/<case>-diff.png` shows
+the golden strokes in grey under the mirrored ones. Try `--inject
+rate_us=100000` (frames go missing) or `--inject fault=40` (the driver
+crashes on a case's 40th frame; the case it hits loses releases, and
+`build/lab/guest0-guard.log` shows how fast touch came back). The lab puts
+the stock configuration back when it ends.
+
+Add a case of your own from any gesture script, record its golden once, then
+run it like the others:
+
+```sh
+host/gesture.py rotate --degrees 90 --save tests/lab/cases/my-rotate.json
+host/tactile_lab.py tests/lab/cases/my-rotate.json --attach /tmp/tactile-qmp.sock,2222,5900 --update-golden
+```
+
+An AI agent can write cases too: after it has touched the screen through the
+MCP server (step 10), its `save_test` tool saves what it sent as
+`tests/lab/cases/<name>.json`.
+
+To run without a guest of your own, let the lab boot them: `--image
+~/qnx-image/output --guests 2` starts two guests from the same image (QEMU
+`-snapshot`, so the image is never written) on free ports, shares the cases
+between them, and stops them at the end.
+
 ## Where to go next
 
 - Add a pressure or contact-size axis (`ABS_MT_PRESSURE`, `ABS_MT_TOUCH_MAJOR`)

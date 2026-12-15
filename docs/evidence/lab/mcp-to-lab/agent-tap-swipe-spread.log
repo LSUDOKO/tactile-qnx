@@ -1,0 +1,209 @@
+event type 2
+touch   id 0 at 1024,192
+fingerpaint: 11 touch events, 1 fingers down
+event type 2
+release id 0 at 1024,192
+event type 2
+touch   id 0 at 729,537
+event type 2
+touch   id 1 at 806,537
+event type 2
+move    id 0 at 704,527
+event type 2
+move    id 1 at 780,527
+event type 2
+move    id 0 at 678,518
+event type 2
+move    id 1 at 755,518
+event type 2
+move    id 0 at 652,508
+event type 2
+move    id 1 at 729,508
+event type 2
+move    id 0 at 627,499
+event type 2
+move    id 1 at 704,499
+event type 2
+move    id 0 at 601,489
+event type 2
+move    id 1 at 678,489
+event type 2
+move    id 0 at 575,479
+event type 2
+move    id 1 at 652,479
+event type 2
+move    id 0 at 550,470
+event type 2
+move    id 1 at 627,470
+event type 2
+move    id 0 at 524,460
+event type 2
+move    id 1 at 601,460
+event type 2
+move    id 0 at 499,451
+event type 2
+move    id 1 at 575,451
+event type 2
+move    id 0 at 473,441
+event type 2
+move    id 1 at 550,441
+event type 2
+move    id 0 at 447,431
+event type 2
+move    id 1 at 524,431
+event type 2
+move    id 0 at 422,422
+fingerpaint: 37 touch events, 2 fingers down
+event type 2
+move    id 1 at 499,422
+event type 2
+move    id 0 at 396,412
+event type 2
+move    id 1 at 473,412
+event type 2
+move    id 0 at 371,403
+event type 2
+move    id 1 at 447,403
+event type 2
+move    id 0 at 345,393
+event type 2
+move    id 1 at 422,393
+event type 2
+move    id 0 at 320,384
+event type 2
+move    id 1 at 396,384
+event type 2
+move    id 0 at 294,374
+event type 2
+move    id 1 at 371,374
+event type 2
+move    id 0 at 268,364
+event type 2
+move    id 1 at 345,364
+event type 2
+move    id 0 at 243,355
+event type 2
+move    id 1 at 320,355
+event type 2
+move    id 0 at 217,345
+event type 2
+move    id 1 at 294,345
+event type 2
+release id 0 at 217,345
+event type 2
+release id 1 at 294,345
+event type 2
+touch   id 0 at 832,460
+event type 2
+touch   id 1 at 959,460
+event type 2
+move    id 0 at 822,460
+event type 2
+move    id 1 at 969,460
+event type 2
+move    id 0 at 812,460
+event type 2
+move    id 1 at 979,460
+event type 2
+move    id 0 at 803,460
+event type 2
+move    id 1 at 988,460
+event type 2
+move    id 0 at 793,460
+fingerpaint: 65 touch events, 2 fingers down
+event type 2
+move    id 1 at 998,460
+event type 2
+move    id 0 at 784,460
+event type 2
+move    id 1 at 1007,460
+event type 2
+move    id 0 at 774,460
+event type 2
+move    id 1 at 1017,460
+event type 2
+move    id 0 at 764,460
+event type 2
+move    id 1 at 1027,460
+event type 2
+move    id 0 at 755,460
+event type 2
+move    id 1 at 1036,460
+event type 2
+move    id 0 at 745,460
+event type 2
+move    id 1 at 1046,460
+event type 2
+move    id 0 at 735,460
+event type 2
+move    id 1 at 1056,460
+event type 2
+move    id 0 at 726,460
+event type 2
+move    id 1 at 1065,460
+event type 2
+move    id 0 at 716,460
+event type 2
+move    id 1 at 1075,460
+event type 2
+move    id 0 at 707,460
+fingerpaint: 83 touch events, 2 fingers down
+event type 2
+move    id 1 at 1084,460
+event type 2
+move    id 0 at 697,460
+event type 2
+move    id 1 at 1094,460
+event type 2
+move    id 0 at 687,460
+event type 2
+move    id 1 at 1104,460
+event type 2
+move    id 0 at 678,460
+event type 2
+move    id 1 at 1113,460
+event type 2
+move    id 0 at 668,460
+event type 2
+move    id 1 at 1123,460
+event type 2
+move    id 0 at 659,460
+event type 2
+move    id 1 at 1132,460
+event type 2
+move    id 0 at 649,460
+event type 2
+move    id 1 at 1142,460
+event type 2
+move    id 0 at 640,460
+event type 2
+move    id 1 at 1151,460
+event type 2
+release id 0 at 640,460
+event type 2
+release id 1 at 1151,460
+
+---- /dev/tactile/stats
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  45
+polls       13
+events      396
+frames      46
+ignored     0
+max_down    2
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    81630
+latency_us  mean 757.1 max 8691.6  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 512 us, p99 < 16384 us
+  <    128 us  1
+  <    256 us  6
+  <    512 us  26
+  <   1024 us  6
+  <   2048 us  5
+  <   4096 us  1
+  <  16384 us  1

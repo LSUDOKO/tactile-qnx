@@ -1,0 +1,158 @@
+event type 2
+touch   id 0 at 115,153
+fingerpaint: 165 touch events, 1 fingers down
+event type 2
+touch   id 1 at 191,153
+event type 2
+touch   id 2 at 268,153
+event type 2
+move    id 0 at 150,176
+event type 2
+move    id 1 at 227,176
+event type 2
+move    id 2 at 303,176
+event type 2
+move    id 0 at 185,199
+fingerpaint: 171 touch events, 3 fingers down
+event type 2
+move    id 1 at 262,199
+event type 2
+move    id 2 at 339,199
+event type 2
+move    id 0 at 220,222
+event type 2
+move    id 1 at 297,222
+event type 2
+move    id 2 at 374,222
+event type 2
+move    id 0 at 255,245
+event type 2
+move    id 1 at 332,245
+event type 2
+move    id 2 at 409,245
+event type 2
+move    id 0 at 291,268
+event type 2
+move    id 1 at 368,268
+event type 2
+move    id 2 at 444,268
+event type 2
+move    id 0 at 326,291
+event type 2
+move    id 1 at 403,291
+event type 2
+move    id 2 at 480,291
+event type 2
+move    id 0 at 361,314
+event type 2
+move    id 1 at 438,314
+event type 2
+move    id 2 at 515,314
+event type 2
+move    id 0 at 396,337
+event type 2
+move    id 1 at 473,337
+event type 2
+move    id 2 at 550,337
+event type 2
+move    id 0 at 432,360
+event type 2
+move    id 1 at 508,360
+event type 2
+move    id 2 at 585,360
+event type 2
+move    id 0 at 467,384
+event type 2
+move    id 1 at 544,384
+event type 2
+move    id 2 at 620,384
+event type 2
+move    id 0 at 502,407
+event type 2
+move    id 1 at 579,407
+event type 2
+move    id 2 at 655,407
+event type 2
+move    id 0 at 537,430
+event type 2
+move    id 1 at 614,430
+event type 2
+move    id 2 at 691,430
+event type 2
+move    id 0 at 572,453
+event type 2
+move    id 1 at 649,453
+event type 2
+move    id 2 at 726,453
+event type 2
+move    id 0 at 607,476
+event type 2
+move    id 1 at 684,476
+event type 2
+move    id 2 at 761,476
+event type 2
+move    id 0 at 643,499
+event type 2
+move    id 1 at 719,499
+event type 2
+move    id 2 at 796,499
+event type 2
+move    id 0 at 678,522
+fingerpaint: 213 touch events, 3 fingers down
+event type 2
+move    id 1 at 755,522
+event type 2
+move    id 2 at 832,522
+event type 2
+move    id 0 at 713,545
+event type 2
+move    id 1 at 790,545
+event type 2
+move    id 2 at 867,545
+event type 2
+move    id 0 at 748,568
+event type 2
+move    id 1 at 825,568
+event type 2
+move    id 2 at 902,568
+event type 2
+move    id 0 at 784,591
+event type 2
+move    id 1 at 860,591
+event type 2
+move    id 2 at 937,591
+event type 2
+move    id 0 at 819,614
+event type 2
+move    id 1 at 896,614
+event type 2
+move    id 2 at 972,614
+event type 2
+release id 0 at 819,614
+event type 2
+release id 1 at 896,614
+event type 2
+release id 2 at 972,614
+
+---- /dev/tactile/stats
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  22
+polls       2
+events      280
+frames      22
+ignored     0
+max_down    3
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    34156
+latency_us  mean 1672.4 max 5549.6  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 1024 us, p99 < 8192 us
+  <    512 us  4
+  <   1024 us  8
+  <   2048 us  4
+  <   4096 us  3
+  <   8192 us  3

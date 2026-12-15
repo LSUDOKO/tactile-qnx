@@ -20,6 +20,9 @@
 #   TACTILE_SSH_PORT  host port for guest ssh  (default: 2222)
 #   TACTILE_VNC_PORT  host port for guest VNC  (default: 5900)
 #   TACTILE_SLOT      PCI slot for the touch device (default: 4)
+#   TACTILE_MEM       guest memory              (default: 2G)
+#   TACTILE_SNAPSHOT  1: never write the disk image (QEMU -snapshot), so
+#                     several guests can boot the same image at once
 #   TACTILE_GPU       add a QEMU display device, with TACTILE_DISPLAY as its
 #                     -display value (for images that do have a display driver)
 set -eu
@@ -41,11 +44,12 @@ qmp=${TACTILE_QMP:-/tmp/tactile-qmp.sock}
 port=${TACTILE_SSH_PORT:-2222}
 vnc=${TACTILE_VNC_PORT:-5900}
 slot=${TACTILE_SLOT:-4}
+mem=${TACTILE_MEM:-2G}
 accel=tcg
 [ -w /dev/kvm ] && accel=kvm
 
 set -- qemu-system-x86_64 \
-    -accel "$accel" -cpu max -smp 2 -m 2G \
+    -accel "$accel" -cpu max -smp 2 -m "$mem" \
     -kernel "$ifs" \
     -drive "file=$disk,format=$dfmt,if=ide" \
     -netdev "user,id=net0,hostfwd=tcp::$port-:22,hostfwd=tcp::$vnc-:5900" -device virtio-net-pci,netdev=net0 \
@@ -53,6 +57,7 @@ set -- qemu-system-x86_64 \
     -device virtio-rng-pci \
     -qmp "unix:$qmp,server=on,wait=off" \
     -serial mon:stdio
+[ "${TACTILE_SNAPSHOT:-0}" = 1 ] && set -- "$@" -snapshot
 if [ -n "${TACTILE_GPU:-}" ]; then
     set -- "$@" -device "$TACTILE_GPU" -display "${TACTILE_DISPLAY:-sdl,gl=on}"
 else

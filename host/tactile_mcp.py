@@ -29,6 +29,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -42,6 +43,8 @@ import vncshot  # noqa: E402
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_FRAMES = 2000       # about 30 s of touch at 60 frames a second
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CASES = os.path.join(REPO, "tests", "lab", "cases")
 
 XY = {"type": "number", "minimum": 0, "maximum": 1}
 
@@ -80,6 +83,14 @@ TOOLS = [
          {"frames": {"type": "array", "items": {"type": "object"}, "maxItems": MAX_FRAMES},
           "interval_ms": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 16}},
          ("frames",)),
+    tool("save_test", "Save every touch sent since the last save (or since the server started) as a "
+         "regression case for host/tactile_lab.py: a gesture script in tests/lab/cases/<name>.json "
+         "that replays the same touches into any QNX guest. Use it when a touch sequence shows a bug, "
+         "so the finding becomes a reproducible test.",
+         {"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"},
+          "description": {"type": "string", "maxLength": 500},
+          "overwrite": {"type": "boolean", "default": False}},
+         ("name",)),
     tool("driver_stats", "Read the Tactile driver's counters and latency histogram from the guest "
          "(/dev/tactile/stats). Needs TACTILE_SSH to be set where the server runs.", {}),
 ]
@@ -134,9 +145,10 @@ def frames_for(name, a):
 
 
 class Server:
-    def __init__(self, qmp_path, device=None, ssh=None, vnc=None):
-        self.qmp_path, self.device, self.ssh, self.vnc = qmp_path, device, ssh, vnc
+    def __init__(self, qmp_path, device=None, ssh=None, vnc=None, cases=CASES):
+        self.qmp_path, self.device, self.ssh, self.vnc, self.cases = qmp_path, device, ssh, vnc, cases
         self.qmp = None
+        self.session = []           # every frame played since the last save_test
 
     def _qmp(self):
         if self.qmp is None:
@@ -159,11 +171,14 @@ class Server:
             return self.screenshot()
         if name == "driver_stats":
             return self.stats()
+        if name == "save_test":
+            return self.save_test(args)
         frames, step = frames_for(name, args)
         try:
             n = self._retry(lambda q: q.play(frames, step, self.device))
         except RuntimeError as e:
             raise ToolError(f"QEMU refused the touch: {e}")
+        self.session += frames
         fingers = max(len(f) for f in frames)
         return [{"type": "text", "text": f"{name}: sent {n} frames, up to {fingers} finger(s)"}]
 
@@ -187,6 +202,31 @@ class Server:
         if not data.startswith(b"\x89PNG"):
             raise ToolError("QEMU did not write a PNG (does the guest have a display device?)")
         return [{"type": "image", "data": base64.b64encode(data).decode(), "mimeType": "image/png"}]
+
+    def save_test(self, a):
+        name = a.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", name):
+            raise ToolError("name must be 1 to 48 lower-case letters, digits or dashes, starting with a letter or digit")
+        desc = a.get("description", "")
+        if not isinstance(desc, str) or len(desc) > 500:
+            raise ToolError("description must be a string of at most 500 characters")
+        if not self.session:
+            raise ToolError("nothing to save: no touch has been sent since the last save")
+        path = os.path.join(self.cases, name + ".json")
+        if os.path.exists(path) and a.get("overwrite") is not True:
+            raise ToolError(f"{name}.json exists; pass overwrite: true to replace it")
+        doc = {"name": name, "description": desc or "Recorded from an MCP agent session."}
+        doc.update(gesture.to_script(self.session))
+        os.makedirs(self.cases, exist_ok=True)
+        with open(path, "w") as f:
+            json.dump(doc, f)
+            f.write("\n")
+        n, self.session = len(self.session), []
+        if path.startswith(REPO + os.sep):
+            path = os.path.relpath(path, REPO)          # the repo's own cases dir: say it short
+        return [{"type": "text", "text": f"saved {n} frames as {path}. Replay and check it with: "
+                 f"host/tactile_lab.py {path} --attach QMP,SSHPORT,VNCPORT (add --update-golden once "
+                 f"to record its reference screenshot)"}]
 
     def stats(self):
         if not self.ssh:
@@ -216,7 +256,7 @@ class Server:
             want = params.get("protocolVersion")
             return ok({"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
                        "capabilities": {"tools": {}},
-                       "serverInfo": {"name": "tactile", "version": "0.6.0"},
+                       "serverInfo": {"name": "tactile", "version": "0.7.0"},
                        "instructions": "Take a screenshot first. Coordinates are fractions of the "
                                        "screen, 0,0 top left. Take another screenshot after a touch "
                                        "to see its effect."})
@@ -310,6 +350,30 @@ def unit():
         res = call(**bad)["result"]
         assert res.get("isError") is True and res["content"][0]["text"], bad
     assert len(fake.played) == sent
+
+    # save_test: the touches so far become a lab case that replays the same frames
+    tmp = tempfile.mkdtemp(prefix="tactile-mcp-cases-")
+    s.cases, s.session = tmp, []
+    save = lambda **a: s.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                 "params": {"name": "save_test", "arguments": a}})
+    assert save(name="empty")["result"]["isError"]                 # nothing sent yet
+    call("tap", x=0.25, y=0.75)
+    call("swipe", x1=0.1, y1=0.2, x2=0.6, y2=0.2, fingers=2, ms=160)
+    sent = fake.played[-2][0] + fake.played[-1][0]
+    for bad in ("../escape", "Upper", "", "a" * 49, 7):
+        assert save(name=bad)["result"]["isError"], bad
+    r = save(name="agent-found-1", description="two-finger swipe after a tap")["result"]
+    assert not r.get("isError") and "agent-found-1.json" in r["content"][0]["text"]
+    with open(os.path.join(tmp, "agent-found-1.json")) as f:
+        doc = json.load(f)
+    assert doc["name"] == "agent-found-1" and len(doc["frames"]) == len(sent)
+    replay = gesture.from_script(doc)
+    assert [[e[:2] for e in fr] for fr in replay] == [[e[:2] for e in fr] for fr in sent]
+    assert save(name="agent-found-2")["result"]["isError"]         # session was emptied
+    call("tap", x=0.5, y=0.5)
+    assert save(name="agent-found-1")["result"]["isError"]         # no silent overwrite
+    assert not save(name="agent-found-1", overwrite=True)["result"].get("isError")
+    shutil.rmtree(tmp)
 
     img = call("screenshot")["result"]["content"][0]
     assert img["type"] == "image" and img["mimeType"] == "image/png"

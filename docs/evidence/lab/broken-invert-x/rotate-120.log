@@ -1,0 +1,111 @@
+event type 2
+touch   id 0 at 704,307
+fingerpaint: 97 touch events, 1 fingers down
+event type 2
+touch   id 1 at 191,307
+event type 2
+move    id 0 at 702,291
+event type 2
+move    id 1 at 193,323
+event type 2
+move    id 0 at 698,275
+event type 2
+move    id 1 at 197,339
+event type 2
+move    id 0 at 691,259
+event type 2
+move    id 1 at 204,354
+event type 2
+move    id 0 at 681,244
+event type 2
+move    id 1 at 214,369
+event type 2
+move    id 0 at 669,230
+fingerpaint: 107 touch events, 2 fingers down
+event type 2
+move    id 1 at 226,384
+event type 2
+move    id 0 at 655,216
+event type 2
+move    id 1 at 240,397
+event type 2
+move    id 0 at 638,204
+event type 2
+move    id 1 at 257,409
+event type 2
+move    id 0 at 619,193
+event type 2
+move    id 1 at 276,421
+event type 2
+move    id 0 at 598,182
+event type 2
+move    id 1 at 297,431
+event type 2
+move    id 0 at 575,174
+event type 2
+move    id 1 at 320,440
+event type 2
+move    id 0 at 552,166
+event type 2
+move    id 1 at 343,447
+event type 2
+move    id 0 at 527,161
+event type 2
+move    id 1 at 368,453
+event type 2
+move    id 0 at 501,156
+event type 2
+move    id 1 at 394,457
+event type 2
+move    id 0 at 474,154
+event type 2
+move    id 1 at 421,459
+event type 2
+move    id 0 at 447,153
+event type 2
+move    id 1 at 447,460
+event type 2
+move    id 0 at 421,154
+event type 2
+move    id 1 at 474,459
+event type 2
+move    id 0 at 394,156
+event type 2
+move    id 1 at 501,457
+event type 2
+move    id 0 at 368,161
+event type 2
+move    id 1 at 527,453
+event type 2
+move    id 0 at 343,166
+event type 2
+move    id 1 at 552,447
+event type 2
+move    id 0 at 320,174
+event type 2
+move    id 1 at 575,440
+event type 2
+release id 0 at 320,174
+event type 2
+release id 1 at 575,440
+
+---- /dev/tactile/stats
+device      QEMU Virtio MultiTouch
+slots       11
+surface     32768 x 32768
+irq         11
+interrupts  22
+polls       0
+events      194
+frames      22
+ignored     0
+max_down    2
+event_rate  unlimited
+coalesced   0
+resets      0
+start_us    11924
+latency_us  mean 269.8 max 579.8  (pulse received -> mtouch_driver_process_packet() done)
+percentile  p50 < 256 us, p99 < 1024 us
+  <    256 us  12
+  <    512 us  9
+  <   1024 us  1

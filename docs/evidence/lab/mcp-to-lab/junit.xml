@@ -1,0 +1,6 @@
+<testsuite name="tactile-lab" tests="1" failures="0" errors="0" time="28.0"><testcase classname="tactile-lab.guest0" name="agent-tap-swipe-spread" time="21.2"><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 46, driver delivered 46
+ok   touches: expected 5 touches and releases, app saw 5 and 5
+ok   fingers: expected 2 down at once, app saw 2
+ok   positions: 0 of 5 touches more than 6 px off; worst 1.3 px
+ok   screen: 0 of 183 ink cells differ from the golden (0.0%, limit 2%)</system-out></testcase></testsuite>

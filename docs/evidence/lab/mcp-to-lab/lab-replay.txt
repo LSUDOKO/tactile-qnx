@@ -1,0 +1,20 @@
+$ host/tactile_lab.py tests/lab/cases/agent-tap-swipe-spread.json --attach QMP,2232,5932 --update-golden
+guest0: waiting for QNX (ssh :2232, VNC :5932)
+guest0: QNX up, driver ready: QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+PASS agent-tap-swipe-spread guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok
+tactile-lab: PASS: 1/1 cases; report in <scratch>/mcp-golden/report.md and junit.xml
+exit code: 0
+
+$ host/tactile_lab.py tests/lab/cases/agent-tap-swipe-spread.json --attach QMP,2232,5932
+guest0: waiting for QNX (ssh :2232, VNC :5932)
+guest0: QNX up, driver ready: QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+PASS agent-tap-swipe-spread guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok
+tactile-lab: PASS: 1/1 cases; report in docs/evidence/lab/mcp-to-lab/report.md and junit.xml
+exit code: 0
+
+$ host/tactile_lab.py tests/lab/cases/agent-tap-swipe-spread.json --attach QMP,2232,5932 --inject swap_xy=1
+guest0: waiting for QNX (ssh :2232, VNC :5932)
+guest0: QNX up, driver ready with swap_xy=1: QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+FAIL agent-tap-swipe-spread guest0  clean ok; frames ok; touches ok; fingers ok; positions FAIL; screen FAIL
+tactile-lab: FAIL: 0/1 cases; report in <scratch>/mcp-swap/report.md and junit.xml
+exit code: 1

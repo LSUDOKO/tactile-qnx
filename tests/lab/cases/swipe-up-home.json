@@ -1,0 +1,1 @@
+{"name": "swipe-up-home", "description": "Swipe up from the bottom edge (go home), as a hand-written script.", "max_mean_latency_us": 16667, "interval": 0.016, "frames": [{"0": [0.5, 0.95]}, {"0": [0.5, 0.88]}, {"0": [0.5, 0.78]}, {"0": [0.5, 0.66]}, {"0": [0.5, 0.52]}, {"0": [0.5, 0.4]}, {"0": [0.5, 0.32]}, {"0": [0.5, 0.28]}]}
