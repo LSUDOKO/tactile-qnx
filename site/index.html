@@ -36,6 +36,9 @@ code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0
 /* the hero is the product: a canvas that draws one colour per finger */
 .hero { position: relative; min-height: min(100svh, 56rem); display: grid; align-items: end; overflow: hidden; }
 #paint { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+#hero-hand { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; transition: opacity .4s; }
+.hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(112deg, transparent 52%, rgba(255,255,255,.028) 60%, transparent 70%), radial-gradient(120% 90% at 70% 30%, transparent 55%, rgba(0,0,0,.35)); }
 .hero-text { position: relative; pointer-events: none; padding-block: 5.5rem 3.5rem; }
 .hero-text a, .hero-text button { pointer-events: auto; }
 .logo { width: 9.5rem; margin-bottom: clamp(3rem, 14vh, 9rem); }
@@ -99,6 +102,9 @@ pre .c { color: var(--soft); }
 .together img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
 @media (max-width: 52rem) { .step-copy { grid-template-columns: 1fr; } .step-copy > * { grid-column: 1 !important; grid-row: auto !important; } .step-copy p { margin-top: 0.25rem; } }
 @media (max-width: 34rem) { .stage { grid-template-columns: 1fr; } .pad { max-width: 22rem; } .pad figcaption { margin-top: -10%; } }
+/* scroll-in reveals: JS adds .rv only when motion is allowed, so without JS everything is visible */
+.rv { opacity: 0; transform: translateY(22px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
+.rv.in { opacity: 1; transform: none; }
 footer { border-top: 1px solid var(--line); padding-block: 2.5rem 4rem; color: var(--soft); font-size: 0.95rem; }
 footer p { max-width: 70ch; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -108,6 +114,7 @@ footer p { max-width: 70ch; }
 
 <header class="hero">
   <canvas id="paint" aria-label="A drawing surface: every finger or pointer leaves a trail in its own colour"></canvas>
+  <svg id="hero-hand" aria-hidden="true"><g></g></svg>
   <div class="wrap hero-text">
     <img class="logo" src="img/logo-on-dark.svg" alt="Tactile">
     <h1>Ten fingers for QNX in a virtual machine</h1>
@@ -258,7 +265,7 @@ footer p { max-width: 70ch; }
   <div class="wrap">
     <h2>Where the driver sits</h2>
     <p class="soft">QEMU places touch events in a queue inside the guest's memory and raises an interrupt. Tactile receives it as a QNX pulse on a real-time thread, parses the events into touch slots, and hands each frame to QNX's touch service, which passes it to Screen and the app.</p>
-    <img src="img/architecture-excalidraw.png" alt="Architecture: host tools send frames to QEMU's virtio multitouch device; inside the QNX guest the Tactile driver runs in the mtouch process and feeds the Touch DDK, Screen and the app; a stats file and a supervisor sit beside it" loading="lazy">
+    <img src="img/architecture-excalidraw.png" alt="Architecture: host tools send frames to QEMU's virtio multitouch device; inside the QNX guest the Tactile driver runs in the mtouch process and feeds the Touch DDK, Screen and the app; a stats file and a supervisor sit beside it" width="1940" height="1082" loading="lazy">
   </div>
 </section>
 
@@ -267,22 +274,22 @@ footer p { max-width: 70ch; }
     <h2>More than a driver</h2>
     <div class="pair">
       <div>
-        <img src="img/gif/crash-recovery.gif" alt="Concentric circles keep being drawn while the driver is crashed and restarted" loading="lazy">
+        <img src="img/gif/crash-recovery.gif" alt="Concentric circles keep being drawn while the driver is crashed and restarted" width="640" height="384" loading="lazy">
         <h3>It survives its own crash</h3>
         <p>The driver is one process on a microkernel. Here it is made to crash twice in the middle of a stroke. A supervisor restarts it and the app carries on drawing.</p>
       </div>
       <div>
-        <img src="img/gif/mcp-agent.gif" alt="A line, a pinch and a star are drawn on the QNX display by an AI agent" loading="lazy">
+        <img src="img/gif/mcp-agent.gif" alt="A line, a pinch and a star are drawn on the QNX display by an AI agent" width="640" height="384" loading="lazy">
         <h3>An AI agent can use the screen</h3>
         <p>A Model Context Protocol server gives an agent a screenshot tool and touch tools. It sees the QNX display and touches it through the same path as a finger.</p>
       </div>
       <div>
-        <img src="img/screens/06-latency.png" alt="Terminal output of the latency report, idle and under load" loading="lazy">
+        <img src="img/screens/06-latency.png" alt="Terminal output of the latency report, idle and under load" width="1800" height="995" loading="lazy">
         <h3>It measures itself</h3>
         <p>A latency histogram for every frame, idle and with every CPU busy, read from a file the driver serves.</p>
       </div>
       <div>
-        <img src="img/screens/09-e2e.png" alt="Terminal output of the end-to-end test passing on two transports" loading="lazy">
+        <img src="img/screens/09-e2e.png" alt="Terminal output of the end-to-end test passing on two transports" width="1800" height="652" loading="lazy">
         <h3>Two transports, tested in CI</h3>
         <p>virtio-pci for QEMU on x86 and virtio-mmio for machines without PCI, both run against QEMU's real device on every push.</p>
       </div>
@@ -336,7 +343,7 @@ host/gesture.py pinch                  <span class="c"># touch the screen from t
   function at(e) { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
   cv.addEventListener('pointerdown', e => {
-    if (!touched) { touched = true; cancelAnimationFrame(raf); cx.clearRect(0, 0, cv.width, cv.height); }
+    if (!touched) { touched = true; cancelAnimationFrame(raf); cx.clearRect(0, 0, cv.width, cv.height); const hh = document.getElementById('hero-hand'); if (hh) hh.style.opacity = 0; }
     const p = at(e); down.set(e.pointerId, { ...p, colour: freeColour() });
     if (down.size >= 5) { cx.clearRect(0, 0, cv.width, cv.height); return; }
     line(p, p, down.get(e.pointerId).colour);
@@ -351,18 +358,40 @@ host/gesture.py pinch                  <span class="c"># touch the screen from t
 
   size();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  // opening: two fingers turn around a point on the right side of the hero
-  const t0 = performance.now(), dur = 2600;
+  // opening: a drawn hand lands on the glass, turns two fingers a third of a circle and lifts
+  // away; the canvas keeps the two trails. Thumb and index are placed by the hand rig's solver.
+  const hs = document.getElementById('hero-hand'), H = window.TactileHand;
+  const hand = H && hs ? H.create(hs.querySelector('g'), { side: 'R' }) : null;
+  const waves = hand ? [0, 1].map(() => { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('fill', 'none'); c.setAttribute('stroke', '#4ea1ff'); c.setAttribute('opacity', 0); hs.appendChild(c); return c; }) : [];
+  const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  const T_IN = 0.5, T_OUT = 2.9, END = 3.6;
+  const t0 = performance.now();
   let last = null;
-  (function step(now) {
-    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-    const w = cv.clientWidth, h = cv.clientHeight;
-    const wide = w > 800, c = { x: w * (wide ? 0.74 : 0.68), y: h * (wide ? 0.36 : 0.16) }, r = Math.min(w, h) * (wide ? 0.2 : 0.13), a = e * Math.PI * 1.15 - 0.5;
-    const p = [0, Math.PI].map(o => ({ x: c.x + Math.cos(a + o) * r * 1.5, y: c.y + Math.sin(a + o) * r }));
-    if (last) { line(last[0], p[0], colours[0]); line(last[1], p[1], colours[2]); }
-    last = p;
-    if (k < 1 && !touched) raf = requestAnimationFrame(step);
-  })(t0);
+  (function step() {
+    const t = (performance.now() - t0) / 1000, w = cv.clientWidth, h = cv.clientHeight, wide = w > 800;
+    hs && hs.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const S = Math.max(wide ? 230 : 170, Math.min(470, Math.min(w, h) * (wide ? 0.52 : 0.45)));
+    const c = { x: w * (wide ? 0.73 : 0.66), y: h * (wide ? 0.34 : 0.2) }, r = S * 0.26;
+    const q = ease((t - T_IN) / (T_OUT - T_IN)), a = (-105 + 120 * q) * Math.PI / 180;
+    const pts = (a) => [{ x: c.x - Math.cos(a) * r, y: c.y - Math.sin(a) * r }, { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }];
+    const p = pts(a), down = t >= T_IN && t <= T_OUT;
+    // draw the arc in small steps so a slow frame rate still leaves a round trail
+    if (down && last != null) for (let k = 1, n = Math.ceil(Math.abs(a - last) / 0.03); k <= n; k++) {
+      const p0 = pts(last + (a - last) * (k - 1) / n), p1 = pts(last + (a - last) * k / n);
+      line(p0[0], p1[0], colours[0]); line(p0[1], p1[1], colours[2]);
+    }
+    last = down ? a : null;
+    if (hand) {
+      const tg = p.map((o) => [o.x, o.y]), at = H.place(['thumb', 'index'], tg, { side: 'R', s: S, rot: -42 + 38 * q, a: { thumb: -0.35, index: -0.1 } }); // the wrist turns less than the fingers, so the arm stays off the headline
+      const lift = t < T_IN ? ease((T_IN - t) / 0.5) : ease((t - T_OUT) / 0.45);
+      const fade = t < T_IN ? ease(t / 0.35) : 1 - ease((t - T_OUT - 0.2) / 0.5);
+      hand.set(Object.assign(at, { s: S, lift, opacity: fade, fingers: { thumb: { to: tg[0] }, index: { to: tg[1] }, middle: { c: 0.52 }, ring: { c: 0.48 }, little: { c: 0.46 } } }));
+      const age = (t - T_IN) / 0.8;
+      waves.forEach((wv, i) => { wv.setAttribute('cx', p[i].x); wv.setAttribute('cy', p[i].y); wv.setAttribute('r', 12 + 40 * Math.sqrt(Math.max(0, age))); wv.setAttribute('stroke-width', 2.5); wv.setAttribute('opacity', age >= 0 && age < 1 ? (1 - age) * 0.9 : 0); });
+    }
+    if (t < END && !touched) raf = requestAnimationFrame(step);
+    else if (hs) hs.style.opacity = 0;
+  })();
 })();
 </script>
 <script>
@@ -476,6 +505,14 @@ host/gesture.py pinch                  <span class="c"># touch the screen from t
     else { live.delete(s); s.video.pause(); }
   }), { rootMargin: '80px 0px' });
   steps.forEach((s) => io.observe(s.el));
+})();
+</script>
+<script>
+(() => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  const els = document.querySelectorAll('main section .wrap > :not(.steps), .step');
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+  els.forEach((el) => { if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('rv'); io.observe(el); } });
 })();
 </script>
 </body>
