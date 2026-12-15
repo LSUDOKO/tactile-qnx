@@ -1,0 +1,28 @@
+tactile: QMP at docs/evidence/lab/pass-2-guests/guest0-qmp.sock, guest ssh at localhost:2232, QNX display (VNC) at localhost:5932
+
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+---> Starting slogger2
+---> Starting PCI Services
+# ---> Starting fsevmgr
+---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+---> Mounting file systems
+
+---> Starting Networking
+---> Starting sshd
+---> Starting misc
+unknown symbol: log10 referenced from libyuv.so
+
+To exit QEMU, type <ctrl>a x
+
+[?7hProcess count:26
+Startup complete
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+unknown symbol: log10 referenced from libyuv.so
+qemu-system-x86_64: terminating on signal 15 from pid 184102 (python3)

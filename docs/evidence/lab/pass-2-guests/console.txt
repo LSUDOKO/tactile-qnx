@@ -1,0 +1,16 @@
+$ host/tactile_lab.py tests/lab/cases/*.json --image ~/qnx-image/output --guests 2 --out docs/evidence/lab/pass-2-guests
+guest0: waiting for QNX (ssh :2232, VNC :5932)
+guest1: waiting for QNX (ssh :2242, VNC :5942)
+guest1: QNX up, driver ready: QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+guest0: QNX up, driver ready: QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+PASS circle-left            guest1  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS agent-tap-swipe-spread guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok
+PASS rotate-120             guest1  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS pinch-off-centre       guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS swipe-up-home          guest1  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS swipe-3-diagonal       guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS ten-fingers            guest1  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS tap                    guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS zoom-then-pan          guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+tactile-lab: PASS: 9/9 cases; report in docs/evidence/lab/pass-2-guests/report.md and junit.xml
+exit code: 0
