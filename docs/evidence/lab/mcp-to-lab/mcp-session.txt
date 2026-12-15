@@ -1,0 +1,23 @@
+# an MCP client (scripted) drives the QNX 8.0 guest, then saves its touches as a lab case
+# 2026-12-15 11:46 UTC
+# (absolute paths in the save_test reply shortened to repo-relative ones, as the server now prints them)
+>> {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "scripted-agent", "version": "1"}}}
+<< {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "tactile", "version": "0.7.0"}, "instructions": "Take a screenshot first. Coordinates are fractions of the screen, 0,0 top left. Take another screenshot after a touch to see its effect."}}
+>> {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+<< {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "screenshot", "description": "Capture the guest display as a PNG image. Look at it before and after touching, to find targets and to check what the touch did.", "inputSchema": {"type": "object", "properties": {}, "required": []}}, {"name": "tap", "description": "Tap once with one finger. x and y are fractions of the screen: 0,0 is the top left corner and 1,1 the bottom right.", "inputSchema": {"type": "object", "properties": {"x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}}, "requ
+>> {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "screenshot", "arguments": {}}}
+<< {"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "image", "data": "<4651-byte PNG of the QNX display>", "mimeType": "image/png"}]}}
+>> {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "tap", "arguments": {"x": 0.8, "y": 0.25}}}
+<< {"jsonrpc": "2.0", "id": 4, "result": {"content": [{"type": "text", "text": "tap: sent 2 frames, up to 1 finger(s)"}]}}
+>> {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "swipe", "arguments": {"x1": 0.6, "y1": 0.7, "x2": 0.2, "y2": 0.45, "fingers": 2, "ms": 320}}}
+<< {"jsonrpc": "2.0", "id": 5, "result": {"content": [{"type": "text", "text": "swipe: sent 22 frames, up to 2 finger(s)"}]}}
+>> {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "pinch", "arguments": {"x": 0.7, "y": 0.6, "from_radius": 0.05, "to_radius": 0.2}}}
+<< {"jsonrpc": "2.0", "id": 6, "result": {"content": [{"type": "text", "text": "pinch: sent 22 frames, up to 2 finger(s)"}]}}
+>> {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "screenshot", "arguments": {}}}
+<< {"jsonrpc": "2.0", "id": 7, "result": {"content": [{"type": "image", "data": "<6300-byte PNG of the QNX display>", "mimeType": "image/png"}]}}
+>> {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "driver_stats", "arguments": {}}}
+<< {"jsonrpc": "2.0", "id": 8, "result": {"content": [{"type": "text", "text": "device      QEMU Virtio MultiTouch\nslots       11\nsurface     32768 x 32768\nirq         11\ninterrupts  46\npolls       7\nevents      396\nframes      46\nignored     0\nmax_down    2\nevent_rate  unlimited\ncoalesced   0\nresets      0\nstart_us    254143\nlatency_us  mean 1407.4 max 13663.6  (pulse received -> mtouch_driver_process_packet() done)\npercentile  p50 < 512 us, p99 < 16384 us\n  <    256 us  4\n  <    512 us  22\n  <   1024 us  5\n  <   2048 us  4\n  <   4096 us  9\n  <   8192 us  1\n  <  16384 us  1
+>> {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "save_test", "arguments": {"name": "agent-tap-swipe-spread", "description": "Found by an MCP agent session: tap, two-finger swipe, then a spread, replayed as one case."}}}
+<< {"jsonrpc": "2.0", "id": 9, "result": {"content": [{"type": "text", "text": "saved 46 frames as tests/lab/cases/agent-tap-swipe-spread.json. Replay and check it with: host/tactile_lab.py tests/lab/cases/agent-tap-swipe-spread.json --attach QMP,SSHPORT,VNCPORT (add --update-golden once to record its reference screenshot)"}]}}
+>> {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "save_test", "arguments": {"name": "../../etc/passwd"}}}
+<< {"jsonrpc": "2.0", "id": 10, "result": {"content": [{"type": "text", "text": "name must be 1 to 48 lower-case letters, digits or dashes, starting with a letter or digit"}], "isError": true}}
