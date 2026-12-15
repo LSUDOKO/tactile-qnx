@@ -267,17 +267,19 @@ class Guest:
         raise RuntimeError(f"{self.name}: no driver after {timeout} s")
 
     def restart_touch(self, options=""):
-        """Restart mtouch under tactile-guard, with extra driver options (or the stock config)."""
+        """Restart mtouch under tactile-guard, with extra driver options (or the stock config).
+        The lab's files live in /dev/shmem (RAM): a driver crash leaves a core dump on the
+        guest's small /data, and once that filled up the app's log silently stopped."""
         sed = f"sed 's|options = |options = {options},|' {CONF}" if options else f"cat {CONF}"
         self.sh("slay -f tactile-guard > /dev/null 2>&1; slay -f fingerpaint > /dev/null 2>&1; "
-                "slay -f mtouch > /dev/null 2>&1; sleep 1; "
-                f"{sed} > /tmp/lab-mtouch.conf; "
-                "(tactile-guard -d -w /dev/tactile/stats -l /tmp/tactile-guard.log -- "
-                "mtouch -r -c /tmp/lab-mtouch.conf > /dev/null 2>&1 < /dev/null &); "
+                "slay -f mtouch > /dev/null 2>&1; sleep 1; rm -f /dev/shmem/lab-guard.log; "
+                f"{sed} > /dev/shmem/lab-mtouch.conf; "
+                "(tactile-guard -d -w /dev/tactile/stats -l /dev/shmem/lab-guard.log -- "
+                "mtouch -r -c /dev/shmem/lab-mtouch.conf > /dev/null 2>&1 < /dev/null &); "
                 "i=0; while [ ! -e /dev/tactile/stats ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; "
                 "cat /dev/tactile/stats > /dev/null")
-        self.sh("rm -f /tmp/lab-fp.log; (fingerpaint -v > /tmp/lab-fp.log 2>&1 < /dev/null &); "
-                "i=0; until grep -q '^fingerpaint:' /tmp/lab-fp.log 2>/dev/null || [ $i -ge 50 ]; "
+        self.sh("rm -f /dev/shmem/lab-fp.log; (fingerpaint -v > /dev/shmem/lab-fp.log 2>&1 < /dev/null &); "
+                "i=0; until grep -q '^fingerpaint:' /dev/shmem/lab-fp.log 2>/dev/null || [ $i -ge 50 ]; "
                 "do sleep 0.1; i=$((i+1)); done")
 
     def clear(self):
@@ -290,7 +292,7 @@ class Guest:
         self.qmp.play([[("begin", i, x, y) for i, (x, y) in enumerate(five)],
                        [("end", i, x, y) for i, (x, y) in enumerate(five)]], 0.05)
         time.sleep(0.5)
-        return int(self.sh("echo reset > /dev/tactile/stats; wc -l < /tmp/lab-fp.log").split()[0])
+        return int(self.sh("echo reset > /dev/tactile/stats; wc -l < /dev/shmem/lab-fp.log").split()[0])
 
     def screen(self, most=6):
         """The guest display as (w, h, rgb), once it has stopped changing. One VNC
@@ -336,7 +338,7 @@ def run_case(guest, doc, out, update_golden=False):
     blank = not any(any(row) for row in ink_grid(w, h, rgb))
     sent = guest.qmp.play(frames, interval)
     time.sleep(0.5)                             # let Screen draw the last frames
-    app_log = guest.sh(f"tail -n +{skip + 1} /tmp/lab-fp.log")
+    app_log = guest.sh(f"tail -n +{skip + 1} /dev/shmem/lab-fp.log")
     app = parse_app_log(app_log)
     stats_text = guest.sh("cat /dev/tactile/stats")
     stats = parse_stats(stats_text)
@@ -564,6 +566,11 @@ def main():
             t.start()
         for t in threads:
             t.join()
+        for g in guests:                        # driver restarts, if any, with their recovery times
+            log = g.sh("cat /dev/shmem/lab-guard.log", check=False)
+            if log.strip():
+                with open(os.path.join(a.out, f"{g.name}-guard.log"), "w") as f:
+                    f.write(log)
         if a.attach and a.inject:
             for g in guests[:len(a.attach)]:
                 g.restart_touch()               # leave a running guest as it was
