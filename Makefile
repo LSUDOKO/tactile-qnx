@@ -45,6 +45,7 @@ test: build/host/test_vinput build/host/test_virtq build/host/test_driver build/
 	build/host/test_driver
 	python3 host/gesture.py --unit
 	python3 host/tactile_mcp.py --unit
+	python3 host/tactile_lab.py --unit
 	sh tests/test_guard.sh build/host/tactile-guard
 	python3 tests/test_record.py build/host/tactile-verify
 
