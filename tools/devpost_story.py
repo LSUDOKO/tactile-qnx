@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://tactile-qnx.adoranto737.workers.dev"
 REPO = "https://github.com/LSUDOKO/tactile-qnx"
 OUT = ROOT / "docs" / "devpost-story.md"
-SKIP = ("Features in depth", "Testing", "Run in QEMU", "Research behind", "Complete repository tree",
+SKIP = ("Features", "Why", "Testing", "Run in QEMU", "Research behind", "Complete repository tree",
         "Submission checklist", "Troubleshooting", "Build", "Repository layout", "Wire formats",
         "Judging criteria", "Threading", "Security model")
 

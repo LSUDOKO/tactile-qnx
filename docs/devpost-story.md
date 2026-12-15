@@ -487,78 +487,6 @@ account email are blurred.
 
 ![myQNX licence manager: QNX SDP 8.0 developer licence, deployed](https://tactile-qnx.adoranto737.workers.dev/docs/img/screens/qnx-licence.png)
 
-## Why
-
-QNX runs touchscreens that people trust with their safety: car head units
-and instrument clusters, infusion pumps and patient monitors, industrial
-control panels. QNX software is in more than 275 million vehicles, by
-Counterpoint Research's count ([Automotive World, 16 Dec 2025](https://www.automotiveworld.com/news/qnx-software-now-embedded-in-275-million-vehicles/)); QNX
-has offered its OS for infusion pumps and patient monitoring devices since
-at least 2012 ([QNX](https://www.qnx.com/news/pr_4877_1.html)), and for industrial control
-([QNX industrial automation](https://qnx.software/en/industries/industrial-automation)).
-
-Testing those touch HMIs is the bottleneck. A multi-finger gesture needs a
-panel, a board and a person, or a hardware-in-the-loop bench, and benches
-are few and come late. QNX's own pages say that development "has been tied
-to the availability of final production hardware, creating bottlenecks and
-delaying time-to-market" ([QNX virtual targets](https://qnx.software/en/software/technologies/cloud-enablement/virtual-targets)) and that teams are
-"constrained by hardware availability", which is why QNX now runs in the
-cloud for CI and testing ([QNX Accelerate](https://qnx.software/en/software/products-and-solutions/qnx-accelerate)). An automotive
-virtualisation whitepaper calls testing "the bottleneck" in any DevOps
-pipeline ([NTT Data](https://www.nttdata.com/global/en/-/media/nttdataglobal/1_files/industries/automotive/gatlecu-virtualizationwhitepaper-v03.pdf)). Yet a QNX 8.0 guest in QEMU has no touch
-driver for virtio-input (we found no public one), so a VM gets a mouse
-pointer and never a second finger.
-
-Tactile closes that gap in two layers.
-
-**The driver**, a real one, not a simulator:
-
-- It speaks the virtio 1.2 transport directly: PCI capabilities, a split
-  virtqueue in DMA memory, and an interrupt delivered as a QNX pulse.
-- It plugs into QNX's own touch stack (Touch DDK, `mtouch`, Screen), so apps
-  need no changes.
-- It runs as a normal process on the QNX microkernel. A crash in the driver
-  kills one process, which `tactile-guard` restarts while Screen and the app
-  keep running. Measured on QNX 8.0: touch is back 7 to 12 ms after a crash.
-
-**The lab**, which can make every commit a multi-finger HMI test run in a VM.
-`host/tactile_lab.py` boots QNX guests, replays gesture cases through the
-driver and checks what QNX did with them: every frame delivered, a touch and
-a release for every finger, each touch on the right pixel, the screen against
-a golden screenshot, and a latency budget. It writes JUnit and Markdown and
-exits non-zero, so it can gate your CI (it needs a QNX image, so this
-repository's public CI runs only its host checks). On QNX 8.0 it caught a mirrored panel, an
-over-aggressive event-rate limit, and a driver crash in the middle of a
-gesture that left two fingers down ([results](#touch-hmi-regression-lab)).
-
-**Why QNX, and why it belongs in the gate.** Fixed-priority scheduling and
-drivers as user-space processes are properties you can measure, and Tactile
-measures them: driver latency mean 67 µs idle and 74 µs with both CPUs busy
-at a lower priority (99% under 256 µs, worst frame 1.1 ms), and touch back 7
-to 12 ms after each of 10 injected crashes, with Screen and the app still
-running. The lab can put both in the gate: the shipped cases carry a
-latency budget, and `--inject fault=N` crashes the driver mid-gesture so the
-gate shows what the HMI does when touch comes back.
-
-Beyond the driver:
-
-- **AI agents explore the HMI and turn what they find into tests.** `host/tactile_mcp.py` is a
-  Model Context Protocol server: an agent takes a screenshot of the guest,
-  then taps, swipes and pinches through the real driver path, the same input
-  a person would use. When it finds something, `save_test` writes the
-  touches it sent as a lab case, which the lab then replays and checks on
-  every commit. On QNX 8.0 a session from a scripted MCP client passed the
-  lab, and failed it once the driver was misconfigured ([evidence](https://github.com/LSUDOKO/tactile-qnx/tree/main/docs/evidence/lab/mcp-to-lab/)).
-- **Record on hardware, replay in VM fleets.** `tactile-verify -o` records a
-  touch session from any QNX touch driver, with its timing, as a script that
-  `gesture.py --play` and the lab replay into one guest or several. A gesture
-  that broke the HMI on a real panel can become a regression test. (We have
-  recorded in QEMU only, not yet on a physical panel.)
-- **Two transports.** Besides virtio-pci (QEMU on x86) the driver speaks
-  virtio-mmio, the form virtio devices take on Arm `virt` machines and in the
-  QNX Hypervisor's virtio-input vdev. The mmio transport and the virtqueue
-  are proven in CI against QEMU's real device, with no other driver involved.
-
 ## Touch HMI regression lab
 
 ```sh
@@ -609,43 +537,6 @@ CPUs, recorded in each report), so its per-case mean latencies (0.1 to 2.8 ms)
 and the 22.3 ms recovery are loaded-host numbers; the dedicated measurements
 are in [qnx-latency.txt](https://github.com/LSUDOKO/tactile-qnx/blob/main/docs/evidence/qnx-latency.txt) and
 [qnx-recovery.txt](https://github.com/LSUDOKO/tactile-qnx/blob/main/docs/evidence/qnx-recovery.txt).
-
-## Features
-
-| Feature | Where |
-|---|---|
-| Modern virtio-pci transport: capability walk, feature negotiation (`VIRTIO_F_VERSION_1`), queue setup | `src/virtio_pci.c` |
-| virtio-mmio transport (version 2) for machines without PCI: `mmio=ADDR,irq=N` | `src/virtio_mmio.c`, `src/osdep_qnx.c` |
-| Split virtqueue for a device-writes-only event queue, checked across the 16-bit index wrap | `src/virtq.c` |
-| evdev multitouch protocol B parser (`ABS_MT_SLOT`, `TRACKING_ID`, `POSITION_X/Y`, `SYN_REPORT`) | `src/vinput.c` |
-| Touch DDK glue: one `mtouch_driver_process_packet()` per frame; slot count and surface size read from the device | `src/mtouch_virtio.c` |
-| Interrupt as a pulse (`InterruptAttachEvent` + `MsgReceivePulse`), timer poll as a fallback | `recv_thread()` in `src/mtouch_virtio.c` |
-| Real-time receive thread (`SCHED_FIFO`, priority 21, configurable), with a safe fallback if the priority is refused | `mtouch_driver_init()` |
-| Pressure, contact size and orientation, advertised to `mtouch` only when the device has those axes; frame sequence ids | `read_surface()`, `get_touch_*()` |
-| Event-rate limit (`rate_us=N`, or `mtouch`'s `min_event_interval` through `set_event_rate`): moves are merged, touch and release never wait | `too_soon()`, `drain()` |
-| Latency histogram with p50/p99, from interrupt to `process_packet` return, using `ClockCycles()` | `deliver()`, `src/stats.c` |
-| Live statistics at `/dev/tactile/stats` (resource manager); `echo reset` clears them | `stats_serve()` in `src/stats.c` |
-| In-place recovery when the device asks for a reset, lifting stuck touches first | `recover()`, `vpci_reinit()` |
-| Logging through slogger2 (`slog2info`), with a stderr fallback | `src/log.c` |
-| Optional kernel trace event per packet for `tracelogger` and the System Profiler (`trace=1`) | `deliver()` |
-| Fault injection (`fault=N`) and a supervisor that restarts `mtouch` and measures recovery | `tools/tactile-guard.c` |
-| Least-privilege security policy type `mtouch_tactile_t` | `target/secpol-tactile.txt` |
-| Panel orientation options (`swap_xy`, `invert_x`, `invert_y`) | `get_coords()` |
-| Device probe tool, an mtouch event verifier, and a finger-painting Screen app | `tools/`, `apps/fingerpaint.c` |
-| One command to a ready QNX image: Screen on its virtual display, VNC server, `mtouch` and Tactile started at boot | `host/make-image.sh` |
-| Screenshots of the QNX display from the host, no dependencies | `host/vncshot.py` |
-| Recordings of the QNX display to mp4 at real speed (needs ffmpeg) | `host/vncrec.py` |
-| Scripted gestures over QMP: tap, swipe, pinch, rotate, ten fingers, circle; JSON gesture scripts with `--play`, `--save`, `--repeat` | `host/gesture.py`, `host/gestures/` |
-| MCP server for AI agents: `screenshot`, `tap`, `long_press`, `swipe`, `pinch`, `rotate`, `play_script`, `driver_stats`, and `save_test`, which saves the agent's touches as a lab case | `host/tactile_mcp.py` |
-| Touch HMI regression lab: N QNX guests, gesture cases checked for frames, touches, positions, screen against a golden and latency; JUnit and Markdown reports; driver options and faults injected | `host/tactile_lab.py`, `tests/lab/` |
-| Session recording from `mtouch`'s event stream, replayed with its original timing | `tools/tactile-verify.c -o`, `gesture.py --play` |
-| Latency report: idle against loaded, saved as evidence | `tests/qnx/latency-report.sh` |
-| One-archive packaging (`make dist`) | `Makefile` |
-| Landing page with a canvas you can draw on with several fingers, served from Cloudflare | `site/`, `wrangler.jsonc` |
-
-Every option, the stats format, logging, tracing and the tools are described
-in [docs/reference.md](https://github.com/LSUDOKO/tactile-qnx/blob/main/docs/reference.md). Changes are in
-[CHANGELOG.md](https://github.com/LSUDOKO/tactile-qnx/blob/main/CHANGELOG.md).
 
 ## QNX in depth — exactly how QNX is used, and why
 
@@ -776,6 +667,8 @@ BlackBerry Limited; this project is not affiliated with BlackBerry.
 
 These sections are on GitHub, left out here for length:
 
+- [Why](https://github.com/LSUDOKO/tactile-qnx#why)
+- [Features](https://github.com/LSUDOKO/tactile-qnx#features)
 - [Features in depth](https://github.com/LSUDOKO/tactile-qnx#features-in-depth)
 - [Judging criteria at a glance](https://github.com/LSUDOKO/tactile-qnx#judging-criteria-at-a-glance)
 - [Threading, priority & timing model](https://github.com/LSUDOKO/tactile-qnx#threading-priority--timing-model)
