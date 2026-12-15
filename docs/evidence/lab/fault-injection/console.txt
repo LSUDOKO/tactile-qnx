@@ -1,0 +1,14 @@
+$ host/tactile_lab.py tests/lab/cases/*.json --image ~/qnx-image/output --guests 1 --inject fault=40 --out docs/evidence/lab/fault-injection
+guest0: waiting for QNX (ssh :2232, VNC :5932)
+guest0: QNX up, driver ready with fault=40: QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+FAIL agent-tap-swipe-spread guest0  clean ok; frames FAIL; touches FAIL; fingers ok; positions ok; screen FAIL
+PASS circle-left            guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS pinch-off-centre       guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS rotate-120             guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS swipe-3-diagonal       guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS swipe-up-home          guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS tap                    guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS ten-fingers            guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+PASS zoom-then-pan          guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+tactile-lab: FAIL: 8/9 cases; report in docs/evidence/lab/fault-injection/report.md and junit.xml
+exit code: 1
