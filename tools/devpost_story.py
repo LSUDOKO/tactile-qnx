@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://tactile-qnx.adoranto737.workers.dev"
 REPO = "https://github.com/LSUDOKO/tactile-qnx"
 OUT = ROOT / "docs" / "devpost-story.md"
+SKIP = ("Features in depth", "Testing", "Run in QEMU", "Research behind", "Complete repository tree",
+        "Submission checklist", "Troubleshooting", "Build", "Repository layout", "Wire formats",
+        "Judging criteria", "Threading", "Security model")
 
 
 def asset_url(path: str) -> str:
@@ -72,6 +75,15 @@ def main():
     devpost = (ROOT / "docs" / "devpost.md").read_text()
     story = devpost[devpost.index("## Inspiration"):]
     body = readme[readme.index("## About"):]
+    # Devpost caps the story at 50,000 characters: leave out the longest
+    # reference sections and link to them on GitHub instead.
+    kept, skipped = [], []
+    for sec in re.split(r"(?m)^(?=## )", body):
+        title = sec.split("\n", 1)[0][3:].strip()
+        (skipped if any(title.startswith(t) for t in SKIP) else kept).append((title, sec))
+    body = "".join(sec for _, sec in kept)
+    body += "\n## More in the README\n\nThese sections are on GitHub, left out here for length:\n\n" + "".join(
+        f"- [{t}]({REPO}#{re.sub(r'[^a-z0-9 -]', '', t.lower()).replace(' ', '-')})\n" for t, _ in skipped)
     head = f"""![Tactile: a virtio multitouch driver for QNX 8.0]({SITE}/docs/img/banner.png)
 
 # Tactile: a virtio multitouch driver for QNX 8.0
@@ -86,8 +98,10 @@ and a regression lab that turns those VMs into a CI gate for touch UIs.
 **Codelab:** {REPO}/blob/main/docs/codelab.md
 
 """
-    built = "\n---\n\n# The full project documentation\n\nEverything below is the project README, with its pictures and diagrams.\n\n"
-    OUT.write_text(rewrite(head + story + built + body))
+    built = "\n---\n\n# The full project documentation\n\nBelow is the project README, with its pictures and diagrams; a few long reference sections are linked at the end.\n\n"
+    text = rewrite(head + story + built + body)
+    assert len(text) <= 50000, f"{len(text)} characters: Devpost allows 50,000"
+    OUT.write_text(text)
     print(f"wrote {OUT.relative_to(ROOT)} ({len(OUT.read_text())} chars)")
 
 
