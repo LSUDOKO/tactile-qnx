@@ -8,7 +8,8 @@
 <h3 align="center">A virtio multitouch driver for QNX 8.0</h3>
 
 <p align="center">
-  Ten real fingers for a QNX guest in a virtual machine, through QNX's own touch stack.
+  Ten real fingers for a QNX guest in a virtual machine, through QNX's own touch stack,
+  and a regression lab that turns those VMs into a CI gate for touch UIs.
 </p>
 
 <p align="center">
@@ -51,6 +52,7 @@
   - [6 Testing & proof pipeline](#6--testing--proof-pipeline--how-every-claim-is-checked)
 - [See it work, step by step](#see-it-work-step-by-step) — real screenshots, GIFs, logs
 - [Why](#why) — the gap this closes, and what goes beyond a driver
+- [Touch HMI regression lab](#touch-hmi-regression-lab) — a CI gate for touch UIs, and the broken drivers it caught on QNX 8.0
 - [Features](#features) — full feature table · [in depth](#features-in-depth)
 - [QNX in depth — exactly how QNX is used, and why](#qnx-in-depth--exactly-how-qnx-is-used-and-why)
 - [Threading, priority & timing model](#threading-priority--timing-model)
@@ -71,6 +73,12 @@ guest use a virtio-input multitouch device such as QEMU's
 `-device virtio-multitouch-pci`. Touches reach QNX Screen through the
 standard `mtouch` service, so any Screen app gets real multi-finger input
 inside a virtual machine: tap, swipe, pinch, rotate, up to ten fingers.
+
+On top of the driver, `host/tactile_lab.py` is a touch HMI regression lab:
+it boots QNX guests, replays multi-finger test cases through the driver,
+checks what the app saw and what the screen shows, and writes JUnit and
+Markdown reports, so a change that breaks touch fails the build
+([lab](#touch-hmi-regression-lab)).
 
 Built for the [QNX Global Hackathon](https://qnx.devpost.com/), Low-level
 Software category.
@@ -93,7 +101,7 @@ Software category.
 | **Proves itself on** | QNX 8.0 in QEMU/KVM (see [evidence](docs/evidence/)); host logic in CI on every push |
 | **Transports** | virtio-pci (modern, `1af4:1052`) and virtio-mmio v2 — same `vpci_*` code path |
 | **Input** | up to 10 simultaneous fingers (11 device slots), tap / swipe / pinch / rotate / circle |
-| **Beyond the driver** | MCP server for AI agents · record-on-hardware → replay-in-VM · supervisor + fault injection · security policy |
+| **Beyond the driver** | touch HMI regression lab (JUnit gate, parallel guests, driver faults injected) · MCP server for AI agents that saves its touches as lab cases · record → replay · supervisor + fault injection · security policy |
 | **Code** | ~4,800 lines of C/Python across `src/`, `tools/`, `apps/`, `host/`, `tests/` — every non-QNX piece unit-tested with ASan/UBSan |
 
 ## Quickstart
@@ -117,6 +125,7 @@ host/make-image.sh ~/qnx-image         # QNX image: Screen virtual display + vnc
 host/run-qemu.sh ~/qnx-image/output    # boots with -device virtio-multitouch-pci, QMP socket, SSH :2222, VNC :5900
 host/gesture.py fingers --count 10     # from a second terminal: ten real fingers in the guest
 host/vncshot.py localhost:5900 screen.png
+host/tactile_lab.py tests/lab/cases/*.json --image ~/qnx-image/output --guests 2   # regression lab: report in build/lab/
 ```
 
 In the guest (`ssh -p 2222 root@localhost`): `fingerpaint &`, then `cat /dev/tactile/stats`.
@@ -442,13 +451,29 @@ account email are blurred.
 
 ## Why
 
-Most QNX systems have a touchscreen: car head units, instrument clusters,
-medical displays, industrial panels. Much of their HMI work now happens in a
-virtual machine first, because there are never enough target boards. But a
-QNX guest in QEMU has no touch driver for virtio-input, so teams test with a
-mouse pointer and find gesture bugs on real hardware, late.
+QNX runs touchscreens that people trust with their safety: car head units
+and instrument clusters, infusion pumps and patient monitors, industrial
+control panels. QNX software is in more than 275 million vehicles, by
+Counterpoint Research's count ([Automotive World, 16 Dec 2025](https://www.automotiveworld.com/news/qnx-software-now-embedded-in-275-million-vehicles/)); QNX
+has offered its OS for infusion pumps and patient monitoring devices since
+at least 2012 ([QNX](https://www.qnx.com/news/pr_4877_1.html)), and for industrial control
+([QNX industrial automation](https://qnx.software/en/industries/industrial-automation)).
 
-Tactile closes that gap with a real driver, not a simulator:
+Testing those touch HMIs is the bottleneck. A multi-finger gesture needs a
+panel, a board and a person, or a hardware-in-the-loop bench, and benches
+are few and come late. QNX's own pages say that development "has been tied
+to the availability of final production hardware, creating bottlenecks and
+delaying time-to-market" ([QNX virtual targets](https://qnx.software/en/software/technologies/cloud-enablement/virtual-targets)) and that teams are
+"constrained by hardware availability", which is why QNX now runs in the
+cloud for CI and testing ([QNX Accelerate](https://qnx.software/en/software/products-and-solutions/qnx-accelerate)). An automotive
+virtualisation whitepaper calls testing "the bottleneck" in any DevOps
+pipeline ([NTT Data](https://www.nttdata.com/global/en/-/media/nttdataglobal/1_files/industries/automotive/gatlecu-virtualizationwhitepaper-v03.pdf)). Yet a QNX 8.0 guest in QEMU has no touch
+driver for virtio-input (we found no public one), so a VM gets a mouse
+pointer and never a second finger.
+
+Tactile closes that gap in two layers.
+
+**The driver**, a real one, not a simulator:
 
 - It speaks the virtio 1.2 transport directly: PCI capabilities, a split
   virtqueue in DMA memory, and an interrupt delivered as a QNX pulse.
@@ -458,20 +483,93 @@ Tactile closes that gap with a real driver, not a simulator:
   kills one process, which `tactile-guard` restarts while Screen and the app
   keep running. Measured on QNX 8.0: touch is back 7 to 12 ms after a crash.
 
-Three things go beyond a driver:
+**The lab**, which makes every commit a multi-finger HMI test run in a VM.
+`host/tactile_lab.py` boots QNX guests, replays gesture cases through the
+driver and checks what QNX did with them: every frame delivered, a touch and
+a release for every finger, each touch on the right pixel, the screen against
+a golden screenshot, and a latency budget. It writes JUnit and Markdown and
+exits non-zero, so it gates CI. On QNX 8.0 it caught a mirrored panel, an
+over-aggressive event-rate limit, and a driver crash in the middle of a
+gesture that left two fingers down ([results](#touch-hmi-regression-lab)).
 
-- **AI agents can use the screen.** `host/tactile_mcp.py` is a Model Context
-  Protocol server: an agent takes a screenshot of the guest, then taps,
-  swipes and pinches through the real driver path. An AI tester can explore
-  a QNX HMI with the same input a person would use.
+**Why QNX, and why it belongs in the gate.** Fixed-priority scheduling and
+drivers as user-space processes are properties you can measure, and Tactile
+measures them: driver latency mean 67 µs idle and 74 µs with both CPUs busy
+at a lower priority (99% under 256 µs, worst frame 1.1 ms), and touch back 7
+to 12 ms after each of 10 injected crashes, with Screen and the app still
+running. The lab puts both into every run: each case has a latency budget,
+and `--inject fault=N` crashes the driver mid-gesture so the gate shows what
+the HMI does when touch comes back.
+
+Beyond the driver:
+
+- **AI agents find bugs and leave tests behind.** `host/tactile_mcp.py` is a
+  Model Context Protocol server: an agent takes a screenshot of the guest,
+  then taps, swipes and pinches through the real driver path, the same input
+  a person would use. When it finds something, `save_test` writes the
+  touches it sent as a lab case, which the lab then replays and checks on
+  every commit. On QNX 8.0 a saved session passed the lab, and failed it
+  once the driver was misconfigured ([evidence](docs/evidence/lab/mcp-to-lab/)).
+- **Record on hardware, replay in VM fleets.** `tactile-verify -o` records a
+  touch session from any QNX touch driver, with its timing, as a script that
+  `gesture.py --play` and the lab replay into one guest or several. A gesture
+  that broke the HMI on a real panel can become a regression test. (We have
+  recorded in QEMU only, not yet on a physical panel.)
 - **Two transports.** Besides virtio-pci (QEMU on x86) the driver speaks
   virtio-mmio, the form virtio devices take on Arm `virt` machines and in the
   QNX Hypervisor's virtio-input vdev. The mmio transport and the virtqueue
   are proven in CI against QEMU's real device, with no other driver involved.
-- **Record on hardware, replay in a VM.** `tactile-verify -o` records a touch
-  session from any QNX touch driver, with its timing, as a script that
-  `gesture.py --play` replays into a guest. A gesture that broke the HMI on a
-  real panel becomes a regression test.
+
+## Touch HMI regression lab
+
+```sh
+host/tactile_lab.py tests/lab/cases/*.json --image ~/qnx-image/output --guests 2      # boot 2 guests, split the cases
+host/tactile_lab.py tests/lab/cases/*.json --attach /tmp/tactile-qmp.sock,2222,5900   # or use a running guest
+host/tactile_lab.py tests/lab/cases/*.json --attach ... --inject invert_x=1           # a broken driver config: must fail
+host/tactile_lab.py tests/lab/cases/new.json --attach ... --update-golden            # record a new case's golden screenshot
+```
+
+A case is a gesture script (`tests/lab/cases/*.json`, the format `gesture.py`,
+`tactile-verify -o` and the MCP server's `save_test` all write) with a name,
+a description and an optional latency budget. For each case the lab clears
+the app's canvas, plays the frames over QMP, then checks:
+
+| Check | Fails when |
+|---|---|
+| clean | the canvas was not blank before the case |
+| frames | the driver's `/dev/tactile/stats` counted fewer or more frames than were sent |
+| touches | the app did not see one touch and one release per finger that went down |
+| fingers | the most fingers down at once differs from the script |
+| positions | a touch landed more than 6 px from where the script put it, scaled to the display |
+| screen | more than 2% of inked 16-px cells differ from the golden screenshot (one-cell tolerance); a diff image is written |
+| latency | the driver's mean latency is over the case's budget (16.7 ms, one 60 Hz frame, for the shipped cases) |
+
+`--guests N` boots N guests from one image with QEMU `-snapshot` on free
+ports and shares the cases out; `--inject OPTS` restarts the driver with
+extra options for the whole run. Eight cases ship in `tests/lab/cases/`
+(tap, three-finger swipe, pinch, rotate, ten fingers, circle, and the two
+shipped scripts), plus one saved by an MCP session.
+
+Run on QNX 8.0 in QEMU/KVM ([evidence](docs/evidence/lab/)):
+
+| Run | Result | Report |
+|---|---|---|
+| Stock driver, 2 guests booted by the lab, 9 cases shared between them | 9 of 9 pass; every frame delivered, positions within 1.3 px, every screen matches its golden | [pass-2-guests](docs/evidence/lab/pass-2-guests/report.md) |
+| `invert_x=1`, a mirrored panel | 7 of 8 fail, on positions (up to 897 px off) or on the screen (26.9% to 100% of cells differ). The one pass is a vertical swipe on the centre line, which a mirror does not move | [broken-invert-x](docs/evidence/lab/broken-invert-x/report.md) |
+| `rate_us=100000`, an over-aggressive move limit | 6 of 8 fail on frames sent against frames delivered; tap and ten-fingers have too few moves to be limited | [broken-rate-limit](docs/evidence/lab/broken-rate-limit/report.md) |
+| `fault=40`, the driver crashes on a case's 40th frame | only the 46-frame case crashes, and it fails: the app saw 3 of 5 releases, so two fingers stayed down. `tactile-guard` had touch back after 22.3 ms and the other 8 cases pass | [fault-injection](docs/evidence/lab/fault-injection/report.md) |
+| A scripted MCP client's session, saved with `save_test` | the saved 46-frame case passes, and fails with `swap_xy=1` | [mcp-to-lab](docs/evidence/lab/mcp-to-lab/) |
+
+What a failure looks like: the golden strokes in grey, the actual strokes in
+colour, mismatched cells framed in red (three-finger swipe, `invert_x=1`):
+
+![the lab's diff image for a mirrored panel](docs/evidence/lab/broken-invert-x/swipe-3-diagonal-diff.png)
+
+The lab ran while the host was heavily loaded (load average 21 to 59 on 16
+CPUs, recorded in each report), so its per-case mean latencies (0.1 to 2.8 ms)
+and the 22.3 ms recovery are loaded-host numbers; the dedicated measurements
+are in [qnx-latency.txt](docs/evidence/qnx-latency.txt) and
+[qnx-recovery.txt](docs/evidence/qnx-recovery.txt).
 
 ## Features
 
@@ -499,7 +597,8 @@ Three things go beyond a driver:
 | Screenshots of the QNX display from the host, no dependencies | `host/vncshot.py` |
 | Recordings of the QNX display to mp4 at real speed (needs ffmpeg) | `host/vncrec.py` |
 | Scripted gestures over QMP: tap, swipe, pinch, rotate, ten fingers, circle; JSON gesture scripts with `--play`, `--save`, `--repeat` | `host/gesture.py`, `host/gestures/` |
-| MCP server for AI agents: `screenshot`, `tap`, `long_press`, `swipe`, `pinch`, `rotate`, `play_script`, `driver_stats` | `host/tactile_mcp.py` |
+| MCP server for AI agents: `screenshot`, `tap`, `long_press`, `swipe`, `pinch`, `rotate`, `play_script`, `driver_stats`, and `save_test`, which saves the agent's touches as a lab case | `host/tactile_mcp.py` |
+| Touch HMI regression lab: N QNX guests, gesture cases checked for frames, touches, positions, screen against a golden and latency; JUnit and Markdown reports; driver options and faults injected | `host/tactile_lab.py`, `tests/lab/` |
 | Session recording from `mtouch`'s event stream, replayed with its original timing | `tools/tactile-verify.c -o`, `gesture.py --play` |
 | Latency report: idle against loaded, saved as evidence | `tests/qnx/latency-report.sh` |
 | One-archive packaging (`make dist`) | `Makefile` |
@@ -616,8 +715,8 @@ frame = one `SYN_REPORT` in the guest): tap, swipe (1–10 fingers), pinch, rota
 circle, plus JSON scripts (`--play/--save/--repeat`, timed `times` replay with >5 s pauses
 capped) — the same script format `tactile-verify -o` records from *any* QNX touch driver,
 so a gesture captured on a real panel becomes a VM regression test. `host/tactile_mcp.py`
-is a stdio MCP server with eight validated tools (`screenshot`, `tap`, `long_press`,
-`swipe`, `pinch`, `rotate`, `play_script`, `driver_stats`): bad coordinates return a
+is a stdio MCP server with nine validated tools (`screenshot`, `tap`, `long_press`,
+`swipe`, `pinch`, `rotate`, `play_script`, `driver_stats`, `save_test`): bad coordinates return a
 readable tool error and **nothing is sent to the guest**. Screenshots work against the
 QNX guest's own `vncserv` (`--vnc`) or QEMU's display. `vncshot.py`/`vncrec.py` share one
 dependency-free VNC client for stills and real-speed recordings. `make-image.sh` +
@@ -640,8 +739,8 @@ check. Full option/tool reference: [docs/reference.md](docs/reference.md).
 |---|---|
 | **Technological implementation** | A complete driver on QNX 8.0 APIs: libpci, `mmap_device_memory()`, DMA memory from `mmap(MAP_PHYS\|MAP_ANON)` and `mem_offset64()`, `InterruptAttachEvent()` with pulses, `ClockCycles()`, a resource manager with read and write handlers, slogger2, kernel trace events, the Touch DDK with its optional callbacks, Screen. Two transports, virtio-pci and virtio-mmio. It builds with QNX SDP 8.0 and runs on QNX 8.0 in QEMU: 97 of 97 frames in the gesture check, about 70 µs mean latency, recovery from a crash in 7 to 12 ms. Every non-QNX piece is unit-tested on the host; in CI the parser, the virtqueue and the whole mmio transport run against QEMU's real device. See [Evidence of QNX use](#evidence-of-qnx-use) and [Testing](#testing). |
 | **Design** | Drop-in: install, write one `mtouch` config line (`driver = virtio`), and every Screen app gets multitouch. Ships with a probe tool, a stats file, system logging, a supervisor, a security policy, a QEMU launcher, a gesture player with scripts, session recording and replay, an MCP server for AI agents, a demo app, a reference guide and a codelab. |
-| **Potential impact** | Touch HMIs are QNX's core market (automotive, medical, industrial). Tactile lets those teams build and test multitouch HMIs in QEMU and in CI, before boards exist, replay touch sessions recorded on real panels, and let AI testers operate the HMI. The mmio transport targets QNX guests on Arm and on the QNX Hypervisor, where the documented guest driver is Linux's. QNX's process isolation and fixed-priority scheduling are what make the driver restartable and its latency bounded under load, and both are measured: a mean latency that moves from 67 to 74 µs with every CPU busy, and touch back 7 to 12 ms after a crash. |
-| **Innovation and AI** | We found no public virtio-input touch driver for QNX 8.0. An MCP server turns the driver into hands and eyes for AI agents: screenshot, then touch, through the same path as a finger. Tactile treats the driver as an untrusted process: measured latency, a live stats endpoint, injected faults with timed recovery, self-repair after a device reset, and a policy that grants only what it uses, following the driver-isolation research below. |
+| **Potential impact** | QNX runs touch HMIs in cars (more than 275 million vehicles, [per Counterpoint](https://www.automotiveworld.com/news/qnx-software-now-embedded-in-275-million-vehicles/)), infusion pumps and patient monitors, and industrial control, and testing them waits for scarce hardware benches. Tactile and its [regression lab](#touch-hmi-regression-lab) give every commit multi-finger HMI tests in a VM: N QNX guests, JUnit out, a non-zero exit when touch breaks. On QNX 8.0 the lab passed 9 of 9 cases on two guests and failed a mirrored panel, an over-aggressive rate limit and a mid-gesture driver crash. Teams can replay touch sessions recorded on real panels and let AI testers operate the HMI. The mmio transport targets QNX guests on Arm and on the QNX Hypervisor, where the documented guest driver is Linux's. QNX's process isolation and fixed-priority scheduling are what make the driver restartable and its latency bounded under load, and both are measured: a mean latency that moves from 67 to 74 µs with every CPU busy, and touch back 7 to 12 ms after a crash. |
+| **Innovation and AI** | We found no public virtio-input touch driver for QNX 8.0. An MCP server turns the driver into hands and eyes for AI agents: screenshot, then touch, through the same path as a finger, and `save_test` turns what the agent did into a replayable lab case, so exploration ends as a regression test. Latency budgets and driver fault injection are part of the gate, not a separate demo. Tactile treats the driver as an untrusted process: measured latency, a live stats endpoint, injected faults with timed recovery, self-repair after a device reset, and a policy that grants only what it uses, following the driver-isolation research below. |
 
 ### Judge's verification checklist
 
@@ -655,9 +754,11 @@ Every row is runnable or readable in minutes. *Pass signal* is what success look
 | Technological implementation | open [docs/evidence/qnx-mtouch.txt](docs/evidence/qnx-mtouch.txt) | driver ready line, prio-21 thread in `pidin`, 150/150 frames, app counts exact |
 | Best use of QNX tech | open [qnx-latency.txt](docs/evidence/qnx-latency.txt) + [qnx-recovery.txt](docs/evidence/qnx-recovery.txt) | 67 µs idle → 74 µs loaded; 10 crashes, touch back 6.7–12.0 ms, app alive |
 | Design | watch the [demo film](docs/video/tactile-demo.mp4), skim [codelab](docs/codelab.md) | drop-in install (`driver = virtio`), probe/stats/guard/secpol all present |
-| Potential impact | read [Why](#why) + record→replay in [reference](docs/reference.md) | VM HMI touch testing before boards exist; panel sessions replay in CI |
+| Potential impact | read [Why](#why) + [the lab](#touch-hmi-regression-lab); `python3 host/tactile_lab.py --unit` | lab host checks pass; [pass report](docs/evidence/lab/pass-2-guests/report.md) 9/9 on two guests |
+| Potential impact | with a guest up: `host/tactile_lab.py tests/lab/cases/*.json --attach SOCK,SSHPORT,VNCPORT --inject invert_x=1` | exit 1, positions and screen FAIL, diff PNGs like [this](docs/evidence/lab/broken-invert-x/swipe-3-diagonal-diff.png) |
 | Innovation & AI | `host/tactile_mcp.py --unit`, then the MCP GIF below | agent screenshots → touches through the real driver path; bad input rejected safely |
-| Completeness | `ls docs/evidence/ docs/img/arch-*.png` | 8 evidence logs, 6 rendered architectures, step-by-step screenshots/GIFs |
+| Innovation & AI | read [mcp-session.txt](docs/evidence/lab/mcp-to-lab/mcp-session.txt) and [lab-replay.txt](docs/evidence/lab/mcp-to-lab/lab-replay.txt) | `save_test` wrote the session as a case; the lab passed it, then failed it with `swap_xy=1` |
+| Completeness | `ls docs/evidence/ docs/evidence/lab/ docs/img/arch-*.png` | 8 evidence logs, 5 lab runs with reports, 6 rendered architectures, step-by-step screenshots/GIFs |
 
 ## QNX in depth — exactly how QNX is used, and why
 
@@ -806,8 +907,10 @@ tools/    tactile-probe (device check), tactile-guard (supervisor), tactile-veri
 apps/     fingerpaint, a Screen app with one trail per finger
 target/   files for the QNX guest: mtouch and scaling config, policy, start/load/install scripts
 host/     make-image.sh and run-qemu.sh (build and boot the QNX image), gesture.py (QMP gesture
-          player), tactile_mcp.py (MCP server), vncshot.py and vncrec.py (pictures of the display)
-tests/    host unit tests, QNX header stand-ins, the QEMU end-to-end test, checks for a QNX guest
+          player), tactile_mcp.py (MCP server), tactile_lab.py (touch regression lab),
+          vncshot.py and vncrec.py (pictures of the display)
+tests/    host unit tests, QNX header stand-ins, the QEMU end-to-end test, checks for a QNX guest,
+          lab/ (regression cases and golden screenshots)
 docs/     codelab, reference, brand notes, evidence logs, the demo film and its shot list
 docs/img/ logo, banner, Excalidraw architecture, terminal screenshots (screens/), animations (gif/)
 ```
@@ -938,7 +1041,8 @@ make e2e         # QEMU end-to-end (needs qemu-system-x86_64)
 | `tests/test_driver.c` | the real `mtouch_virtio.c` against a fake QNX kernel, PCI and Touch DDK: options, attach parameters, packets, interrupt and poll paths, stats with percentiles and reset, slogger2 and its fallback, optional axes read back through the callbacks, the event-rate limit, recovery from a device reset, trace events, orientation, and that `fault=2` crashes |
 | `tests/test_guard.sh` | `tactile-guard` restarts a crashing child and reports recovery times |
 | `host/gesture.py --unit`, `--self-test` | gesture encoding, gesture scripts and timing, and that QEMU accepts every gesture and shipped script |
-| `host/tactile_mcp.py --unit`, `--self-test` | the MCP protocol, input validation, and every tool against a real QEMU, including a PNG screenshot |
+| `host/tactile_mcp.py --unit`, `--self-test` | the MCP protocol, input validation, and every tool against a real QEMU, including a PNG screenshot; `save_test` names, overwrite protection, and that a saved session replays as the touches sent |
+| `host/tactile_lab.py --unit` | the lab's checks: app-log and stats parsing, position matching (a mirrored panel fails), the screenshot grid compare (a 2-px shift passes, a mirrored stroke fails), PNG read and diff, JUnit and Markdown on failure, and that every shipped case loads |
 | `tests/test_record.py` | `tactile-verify -o` on synthetic `mtouch` events: the recorded script replays as the same touches |
 | `tests/e2e/run.py`, pass 1 | QEMU's `virtio-multitouch-pci` feeding a Linux guest that runs our `src/vinput.c`: six gestures, every frame counted and its geometry checked |
 | `tests/e2e/run.py`, pass 2 | our own `src/virtio_mmio.c` and `src/virtq.c` driving QEMU's `virtio-multitouch-device` on `microvm` with no kernel driver: reset, feature negotiation, queue setup, close and re-open, then the same six gestures |
@@ -978,6 +1082,9 @@ Run against a QNX 8.0 guest in QEMU (KVM, 2 CPUs). The logs are in
 | Crash recovery (`fault=300`) | 10 crashes, touch back in 6.7 to 12.0 ms; Screen and `fingerpaint` kept running | [qnx-recovery.txt](docs/evidence/qnx-recovery.txt) |
 | Event-rate limit (`rate_us=50000`) | 160 moves became 54; all 4 touches and 4 releases arrived | checked by hand |
 | MCP server: `screenshot` (VNC), touch tools, `driver_stats` | all worked against the guest | picture above |
+| Regression lab, stock driver, 2 guests | 9 of 9 cases pass | [report](docs/evidence/lab/pass-2-guests/report.md) |
+| Regression lab with `invert_x=1` / `rate_us=100000` / `fault=40` | 7 of 8 / 6 of 8 / 1 of 9 cases fail, as they should | [invert_x](docs/evidence/lab/broken-invert-x/report.md) · [rate_us](docs/evidence/lab/broken-rate-limit/report.md) · [fault](docs/evidence/lab/fault-injection/report.md) |
+| MCP `save_test` → lab | the saved case passes, and fails with `swap_xy=1` | [mcp-to-lab](docs/evidence/lab/mcp-to-lab/) |
 
 Not yet run on QNX: the virtio-mmio transport (proven against QEMU's device
 in the Linux guest test only; not on Arm or the QNX Hypervisor), the
@@ -1086,6 +1193,13 @@ stats resmgr, slogger2, crash recovery, MCP tools, record/replay. **Not yet run 
 - in-place `DEVICE_NEEDS_RESET` recovery against a real resetting device
 - security policy applied to a booted image; `trace=1` events read with `tracelogger`
 
+Regression lab: the touches and positions checks read the bundled
+`fingerpaint -v` log; the frames, screen and latency checks work with any
+Screen app. Golden screenshots are tied to the display size (1280x768 in the
+image). After a driver crash in the middle of a gesture, touch comes back but
+the fingers that were down are not released (seen in the
+[fault-injection run](docs/evidence/lab/fault-injection/report.md)).
+
 Known `mtouch` quirk (documented in [reference](docs/reference.md)): its raw event file
 repeats the second finger for 3+ finger packets — Screen apps receive every finger, and
 `verify-gestures.sh` therefore checks through a Screen app. With a rate limit,
@@ -1098,10 +1212,14 @@ repeats the second finger for 3+ finger packets — Screen apps receive every fi
 2. Apply `secpol-tactile.txt` to a booted image; read `trace=1` in System Profiler on QNX.
 3. virtio-keyboard companion (blocked upstream: no documented io-hid registration API for 8.0).
 4. One-line image integration: a `mkqnximage` snippet any QNX image can include.
+5. Regression lab: app-agnostic touch checks read from `mtouch`'s event stream instead of
+   the demo app's log; release the fingers that were down when the driver restarts; run
+   lab guests on Arm and under the QNX Hypervisor; other input classes (keys, rotary
+   controllers) through virtio-input.
 
 ## Submission checklist (Devpost-ready)
 
-- [x] Runs on QNX 8.0 in QEMU; numbers in [evidence](docs/evidence/) (8 logs)
+- [x] Runs on QNX 8.0 in QEMU; numbers in [evidence](docs/evidence/) (8 logs, plus 5 regression-lab runs in `docs/evidence/lab/`)
 - [x] Category: **Low-level Software** — copy-ready text in [docs/devpost.md](docs/devpost.md)
 - [x] Demo film < 3 min, no third-party music: [docs/video/tactile-demo.mp4](docs/video/tactile-demo.mp4) + [shot list](docs/video-script.md)
 - [x] Public repo, CI green (`make test`, `check-qnx`, QEMU self-tests, e2e), Apache-2.0
@@ -1118,12 +1236,14 @@ src/          driver: mtouch_virtio.c (Touch DDK glue, rx thread) · virtio_pci.
 tools/        tactile-probe (raw device) · tactile-guard (supervisor) · tactile-verify (mtouch reader/recorder)
 apps/         fingerpaint (Screen demo app, one trail per finger)
 target/       mtouch + scaling config · secpol policy · install/start/load scripts
-host/         make-image.sh · run-qemu.sh · gesture.py · tactile_mcp.py · vncshot.py · vncrec.py · gestures/
+host/         make-image.sh · run-qemu.sh · gesture.py · tactile_mcp.py · tactile_lab.py · vncshot.py · vncrec.py · gestures/
 tests/        test_vinput.c · test_virtq.c · test_driver.c · test_guard.sh · test_record.py
               e2e/ (Linux-guest PCI pass + MMIO-on-microvm pass) · qnx/ (verify-gestures, latency-report) · qnx-shim/
+              lab/ (regression cases + golden screenshots)
 docs/         codelab.md · reference.md · devpost.md · brand.md · video-script.md
 docs/evidence/  qnx-build · qnx-probe · qnx-mtouch · qnx-verify-gestures · qnx-latency · qnx-recovery
               qnx-fingerpaint-batch · e2e-linux-guest (.txt logs)
+              lab/ (regression-lab runs: reports, JUnit, screenshots, diffs, app and guard logs)
 docs/img/     logo/banner (brand) · architecture.excalidraw + png · arch-*.{svg,png} (6 rendered diagrams)
               screens/ (freeze terminal shots) · gif/ (guest recordings)
 docs/video/   tactile-demo.mp4 (93 s narrated film) · poster.jpg     docs/film/ soundtrack generator + VO lines
