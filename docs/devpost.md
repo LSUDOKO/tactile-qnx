@@ -10,7 +10,7 @@ Paste each section into the matching field on Devpost. Category: **Low-level Sof
 
 **Website:** https://tactile-qnx.adoranto737.workers.dev
 
-**Video:** `docs/video/tactile-demo.mp4` in the repository (upload it to YouTube and paste the link here).
+**Video:** https://youtu.be/oLbOIdEedxE
 
 ## Inspiration
 

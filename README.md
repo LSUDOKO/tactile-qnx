@@ -22,6 +22,7 @@
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/oLbOIdEedxE">▶ Video</a> ·
   <a href="https://tactile-qnx.adoranto737.workers.dev">Website</a> ·
   <a href="#demo">Demo</a> ·
   <a href="#quickstart">Quickstart</a> ·
@@ -141,6 +142,8 @@ Full walk-through with pictures: [See it work, step by step](#see-it-work-step-b
 guided tutorial: [docs/codelab.md](docs/codelab.md).
 
 ## Demo
+
+**▶ Watch on YouTube: https://youtu.be/oLbOIdEedxE**
 
 [![The demo film: a gesture typed on the host draws on the QNX display beside it](docs/img/gif/film-teaser.gif)](docs/video/tactile-demo.mp4)
 

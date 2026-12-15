@@ -7,7 +7,7 @@ and a regression lab that turns those VMs into a CI gate for touch UIs.
 
 **Code (open source, Apache-2.0):** https://github.com/LSUDOKO/tactile-qnx
 **Website:** https://tactile-qnx.adoranto737.workers.dev
-**Film:** https://tactile-qnx.adoranto737.workers.dev/video/tactile-demo.mp4
+**Video (YouTube):** https://youtu.be/oLbOIdEedxE
 **Evidence logs from QNX 8.0:** https://github.com/LSUDOKO/tactile-qnx/tree/main/docs/evidence
 **Codelab:** https://github.com/LSUDOKO/tactile-qnx/blob/main/docs/codelab.md
 
@@ -219,6 +219,8 @@ Full walk-through with pictures: [See it work, step by step](#see-it-work-step-b
 guided tutorial: [docs/codelab.md](https://github.com/LSUDOKO/tactile-qnx/blob/main/docs/codelab.md).
 
 ## Demo
+
+**▶ Watch on YouTube: https://youtu.be/oLbOIdEedxE**
 
 [![The demo film: a gesture typed on the host draws on the QNX display beside it](https://tactile-qnx.adoranto737.workers.dev/docs/img/gif/film-teaser.gif)](https://tactile-qnx.adoranto737.workers.dev/video/tactile-demo.mp4)
 

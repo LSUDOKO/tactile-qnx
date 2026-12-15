@@ -81,7 +81,7 @@ and a regression lab that turns those VMs into a CI gate for touch UIs.
 
 **Code (open source, Apache-2.0):** {REPO}
 **Website:** {SITE}
-**Film:** {SITE}/video/tactile-demo.mp4
+**Video (YouTube):** https://youtu.be/oLbOIdEedxE
 **Evidence logs from QNX 8.0:** {REPO}/tree/main/docs/evidence
 **Codelab:** {REPO}/blob/main/docs/codelab.md
 
