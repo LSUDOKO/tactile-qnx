@@ -40,7 +40,8 @@ Around the driver:
   driver, and checks what QNX did with them: every frame delivered, a touch
   and a release for every finger, each touch on the right pixel, the screen
   against a golden screenshot, and a latency budget. It writes JUnit and a
-  Markdown report and exits non-zero, so it gates CI. It can restart the
+  Markdown report and exits non-zero, so it can gate your CI (it needs a QNX
+  image, so this repository's public CI runs only its host checks). It can restart the
   driver with a wrong option or an injected crash to prove the gate fails.
 - **Measured latency.** The driver times every frame with `ClockCycles()` and
   publishes a histogram at `/dev/tactile/stats`.
@@ -87,7 +88,8 @@ The regression lab, on QNX 8.0 in QEMU:
 | MCP session saved with `save_test` | the saved case passes, and fails with `swap_xy=1` ([logs](https://github.com/LSUDOKO/tactile-qnx/blob/main/docs/evidence/lab/mcp-to-lab/)) |
 
 The lab runs were on a heavily loaded host (load average 21 to 59 on 16
-CPUs), so their latencies are not the driver's; the figures above are.
+CPUs), so their latency figures show the driver in a starved guest; the
+dedicated measurements above show its cost on a quiet one.
 
 The logs are in `docs/evidence/`.
 
@@ -104,8 +106,8 @@ about. Each was found from a core dump with `ntox86_64-gdb`:
   uses Screen's virtual display and QNX's VNC server.
 - `mtouch` daemonises itself, which a naive supervisor reads as a crash.
 - The lab's first fault-injection run failed cases whose touches the app had
-  drawn: the crash left a core dump on the guest's small `/data`, the
-  partition filled, and the app's log silently stopped. The lab now keeps its
+  drawn: the guest's small `/data` was already nearly full, the crash's core
+  dump filled it, and the app's log silently stopped. The lab now keeps its
   guest-side files in RAM (`/dev/shmem`).
 - Screenshots over a fresh VNC connection could be seconds old on QNX 8.0;
   the lab keeps one connection open and waits for two identical frames.

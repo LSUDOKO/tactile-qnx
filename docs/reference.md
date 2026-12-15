@@ -295,7 +295,9 @@ rebuild.
   a finger that was down at the crash never gets its release (seen in the
   regression lab's fault-injection run).
 - The regression lab's `touches` and `positions` checks read `fingerpaint`'s
-  log; `frames`, `screen` and `latency` work with any Screen app.
+  log; `frames`, `screen` and `latency` work with any Screen app. It expects
+  the `make-image.sh` layout (`/system/tactile`), and on an attached guest it
+  leaves its own `tactile-guard` and `fingerpaint -v` running.
 
 ## Packaging
 

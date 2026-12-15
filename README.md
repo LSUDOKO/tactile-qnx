@@ -102,7 +102,7 @@ Software category.
 | **Transports** | virtio-pci (modern, `1af4:1052`) and virtio-mmio v2 — same `vpci_*` code path |
 | **Input** | up to 10 simultaneous fingers (11 device slots), tap / swipe / pinch / rotate / circle |
 | **Beyond the driver** | touch HMI regression lab (JUnit gate, parallel guests, driver faults injected) · MCP server for AI agents that saves its touches as lab cases · record → replay · supervisor + fault injection · security policy |
-| **Code** | ~4,800 lines of C/Python across `src/`, `tools/`, `apps/`, `host/`, `tests/` — every non-QNX piece unit-tested with ASan/UBSan |
+| **Code** | ~5,700 lines of C/Python across `src/`, `tools/`, `apps/`, `host/`, `tests/` — every non-QNX piece unit-tested with ASan/UBSan |
 
 ## Quickstart
 
@@ -483,12 +483,13 @@ Tactile closes that gap in two layers.
   kills one process, which `tactile-guard` restarts while Screen and the app
   keep running. Measured on QNX 8.0: touch is back 7 to 12 ms after a crash.
 
-**The lab**, which makes every commit a multi-finger HMI test run in a VM.
+**The lab**, which can make every commit a multi-finger HMI test run in a VM.
 `host/tactile_lab.py` boots QNX guests, replays gesture cases through the
 driver and checks what QNX did with them: every frame delivered, a touch and
 a release for every finger, each touch on the right pixel, the screen against
 a golden screenshot, and a latency budget. It writes JUnit and Markdown and
-exits non-zero, so it gates CI. On QNX 8.0 it caught a mirrored panel, an
+exits non-zero, so it can gate your CI (it needs a QNX image, so this
+repository's public CI runs only its host checks). On QNX 8.0 it caught a mirrored panel, an
 over-aggressive event-rate limit, and a driver crash in the middle of a
 gesture that left two fingers down ([results](#touch-hmi-regression-lab)).
 
@@ -497,19 +498,19 @@ drivers as user-space processes are properties you can measure, and Tactile
 measures them: driver latency mean 67 µs idle and 74 µs with both CPUs busy
 at a lower priority (99% under 256 µs, worst frame 1.1 ms), and touch back 7
 to 12 ms after each of 10 injected crashes, with Screen and the app still
-running. The lab puts both into every run: each case has a latency budget,
-and `--inject fault=N` crashes the driver mid-gesture so the gate shows what
-the HMI does when touch comes back.
+running. The lab can put both in the gate: the shipped cases carry a
+latency budget, and `--inject fault=N` crashes the driver mid-gesture so the
+gate shows what the HMI does when touch comes back.
 
 Beyond the driver:
 
-- **AI agents find bugs and leave tests behind.** `host/tactile_mcp.py` is a
+- **AI agents explore the HMI and turn what they find into tests.** `host/tactile_mcp.py` is a
   Model Context Protocol server: an agent takes a screenshot of the guest,
   then taps, swipes and pinches through the real driver path, the same input
   a person would use. When it finds something, `save_test` writes the
   touches it sent as a lab case, which the lab then replays and checks on
-  every commit. On QNX 8.0 a saved session passed the lab, and failed it
-  once the driver was misconfigured ([evidence](docs/evidence/lab/mcp-to-lab/)).
+  every commit. On QNX 8.0 a session from a scripted MCP client passed the
+  lab, and failed it once the driver was misconfigured ([evidence](docs/evidence/lab/mcp-to-lab/)).
 - **Record on hardware, replay in VM fleets.** `tactile-verify -o` records a
   touch session from any QNX touch driver, with its timing, as a script that
   `gesture.py --play` and the lab replay into one guest or several. A gesture
