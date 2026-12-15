@@ -59,9 +59,8 @@ th { font-weight: 400; color: var(--soft); width: 55%; padding-right: 1.5rem; }
 td { font-weight: 500; }
 td small { display: block; font-weight: 400; color: var(--soft); font-size: 0.9rem; }
 
-.gestures { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; margin-top: 2rem; }
 figure { margin: 0; }
-.gestures img, .pair img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+.pair img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
 figcaption { color: var(--soft); font-size: 0.95rem; padding-top: 0.6rem; max-width: 44ch; }
 .arch img { border-radius: 12px; margin-top: 2rem; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 2.5rem 2rem; margin-top: 2rem; }
@@ -70,6 +69,36 @@ figcaption { color: var(--soft); font-size: 0.95rem; padding-top: 0.6rem; max-wi
 
 pre { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.4rem; overflow-x: auto; line-height: 1.75; max-width: 54rem; margin: 2rem 0 1rem; }
 pre .c { color: var(--soft); }
+/* see it work: one step per gesture, a drawn hand on a glass pad beside the real recording */
+.steps { display: grid; gap: clamp(3.5rem, 8vw, 6.5rem); margin-top: clamp(2.5rem, 5vw, 4rem); }
+.step { display: grid; gap: clamp(1.25rem, 3vw, 2rem); }
+.step-copy { display: grid; grid-template-columns: minmax(12rem, 20rem) 1fr; column-gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
+.step-copy .step-n, .step-copy h3 { grid-column: 1; }
+.step-copy p, .step-copy .path { grid-column: 2; }
+.step-copy p { grid-row: 1 / span 2; align-self: end; margin: 0; }
+.step-copy .path { grid-row: 3; }
+.step-n { font: 500 0.85rem/1 "JetBrains Mono", ui-monospace, monospace; color: var(--blue); letter-spacing: 0.02em; }
+.step h3 { font-size: clamp(1.4rem, 2.2vw, 1.75rem); font-weight: 500; letter-spacing: -0.02em; margin: 0.65rem 0 0.6rem; }
+.step p { color: var(--soft); font-size: 1rem; }
+.path { list-style: none; padding: 0; margin: 1.4rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.15rem; font: 0.74rem/1 "JetBrains Mono", ui-monospace, monospace; }
+.path li { position: relative; padding: 0.42rem 0.6rem; border: 1px solid var(--line); border-radius: 999px; color: var(--soft); background: var(--raised); transition: color .3s, border-color .3s, background-color .3s; }
+.path li:not(:last-child)::after { content: "\2192"; position: absolute; right: -0.95rem; top: 50%; transform: translateY(-50%); color: #4b5765; }
+.step.on .path li { color: var(--ink); border-color: rgba(78, 161, 255, .55); background: rgba(78, 161, 255, .13); }
+.path li:nth-child(2) { transition-delay: 60ms; } .path li:nth-child(3) { transition-delay: 120ms; }
+.path li:nth-child(4) { transition-delay: 180ms; } .path li:nth-child(5) { transition-delay: 240ms; }
+.stage { display: grid; grid-template-columns: 2fr 3fr; gap: clamp(1rem, 2.5vw, 2rem); align-items: start; }
+.stage figcaption { font-size: 0.8rem; padding-top: 0.75rem; max-width: none; }
+.stage figcaption code { font-size: 0.95em; color: #c3cad4; }
+.pad-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.pad figcaption { margin-top: -22%; position: relative; }
+.screen-box { position: relative; aspect-ratio: 5 / 3; border-radius: 12px; overflow: hidden; background: #101418;
+  border: 1px solid #2c3742; box-shadow: 0 0 0 6px #0b0e11, 0 0 0 7px #222b34, 0 40px 70px -35px rgba(0,0,0,.9); margin: 7px; }
+.screen-box video { width: 100%; height: 100%; object-fit: fill; }
+.contacts { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.together { margin-top: clamp(3.5rem, 8vw, 6rem); max-width: 40rem; }
+.together img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+@media (max-width: 52rem) { .step-copy { grid-template-columns: 1fr; } .step-copy > * { grid-column: 1 !important; grid-row: auto !important; } .step-copy p { margin-top: 0.25rem; } }
+@media (max-width: 34rem) { .stage { grid-template-columns: 1fr; } .pad { max-width: 22rem; } .pad figcaption { margin-top: -10%; } }
 footer { border-top: 1px solid var(--line); padding-block: 2.5rem 4rem; color: var(--soft); font-size: 0.95rem; }
 footer p { max-width: 70ch; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -115,16 +144,113 @@ footer p { max-width: 70ch; }
   </div>
 </section>
 
-<section>
+<section class="see" id="see-it-work">
   <div class="wrap">
-    <h2>Real gestures on a real QNX display</h2>
-    <p class="soft">A QNX Screen app drawing one colour per finger. The touches are sent from the host through QEMU's virtio device, the Tactile driver, <code>mtouch</code> and Screen.</p>
-    <div class="gestures">
-      <figure><img src="img/gif/ten-fingers.gif" alt="Ten coloured dots appear, then two of them pinch together" loading="lazy"><figcaption>Ten fingers down, then a pinch</figcaption></figure>
-      <figure><img src="img/gif/rotate.gif" alt="Two trails turn half a circle around the centre" loading="lazy"><figcaption>A two-finger rotation</figcaption></figure>
-      <figure><img src="img/gif/swipe-4.gif" alt="Four parallel trails cross the screen" loading="lazy"><figcaption>A four-finger swipe</figcaption></figure>
-      <figure><img src="img/gif/composition.gif" alt="A circle, swipes, a pinch and a rotation build up one drawing" loading="lazy"><figcaption>Six gestures, one drawing</figcaption></figure>
+    <h2>See it work, one gesture at a time</h2>
+    <p class="soft">On the left, the touch. On the right, a recording of the QNX display as it happened. Each contact takes the same path: QEMU&rsquo;s virtio-multitouch device queues the contacts, <code>libmtouch-virtio</code> builds a touch frame, and <code>mtouch</code> hands it to Screen and the app. The hands are drawn; the screen is not.</p>
+    <div class="steps">
+    <article class="step" data-gesture="tap">
+      <div class="step-copy">
+        <span class="step-n">01</span>
+        <h3>Tap</h3>
+        <p>Five fingers land in the same frame and lift. The app draws a dot under each one, and five at once clear its canvas.</p>
+        <ol class="path" aria-label="The path of a touch"><li>QEMU virtio-multitouch</li><li>libmtouch-virtio</li><li>mtouch</li><li>Screen</li><li>the app</li></ol>
+      </div>
+      <div class="stage">
+        <figure class="pad"><svg class="pad-svg" viewBox="0 0 600 520" aria-hidden="true"></svg><figcaption>The touch (drawn)</figcaption></figure>
+        <figure class="screen">
+          <div class="screen-box">
+            <video muted loop playsinline preload="metadata" poster="img/clips/tap.jpg" aria-label="A finger-painting app on QNX: rings of red circles, then dots where five fingers land, then an empty canvas">
+              <source src="img/clips/tap.webm" type="video/webm"><source src="img/clips/tap.mp4" type="video/mp4">
+            </video>
+            <svg class="contacts" viewBox="0 0 1280 768" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <figcaption>QNX display, recorded &middot; MCP agent: <code>play_script</code>, five contacts in one frame</figcaption>
+        </figure>
+      </div>
+    </article>
+    <article class="step" data-gesture="swipe-2">
+      <div class="step-copy">
+        <span class="step-n">02</span>
+        <h3>Two-finger swipe</h3>
+        <p>Two fingers side by side drag across the top of the screen. Each keeps its own slot from touch-down to release, so each draws its own trail.</p>
+        <ol class="path" aria-label="The path of a touch"><li>QEMU virtio-multitouch</li><li>libmtouch-virtio</li><li>mtouch</li><li>Screen</li><li>the app</li></ol>
+      </div>
+      <div class="stage">
+        <figure class="pad"><svg class="pad-svg" viewBox="0 0 600 520" aria-hidden="true"></svg><figcaption>The touch (drawn)</figcaption></figure>
+        <figure class="screen">
+          <div class="screen-box">
+            <video muted loop playsinline preload="metadata" poster="img/clips/swipe-2.jpg" aria-label="A red and a green trail run across the top of the QNX display">
+              <source src="img/clips/swipe-2.webm" type="video/webm"><source src="img/clips/swipe-2.mp4" type="video/mp4">
+            </video>
+            <svg class="contacts" viewBox="0 0 1280 768" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <figcaption>QNX display, recorded &middot; MCP agent: <code>swipe x1=0.15 y1=0.25 x2=0.85 y2=0.25 fingers=2 ms=900</code></figcaption>
+        </figure>
+      </div>
+    </article>
+    <article class="step" data-gesture="pinch">
+      <div class="step-copy">
+        <span class="step-n">03</span>
+        <h3>Pinch to zoom</h3>
+        <p>Two fingers on opposite sides of the centre close in, the movement a map or a photo viewer reads as zoom.</p>
+        <ol class="path" aria-label="The path of a touch"><li>QEMU virtio-multitouch</li><li>libmtouch-virtio</li><li>mtouch</li><li>Screen</li><li>the app</li></ol>
+      </div>
+      <div class="stage">
+        <figure class="pad"><svg class="pad-svg" viewBox="0 0 600 520" aria-hidden="true"></svg><figcaption>The touch (drawn)</figcaption></figure>
+        <figure class="screen">
+          <div class="screen-box">
+            <video muted loop playsinline preload="metadata" poster="img/clips/pinch.jpg" aria-label="Two trails move toward the centre of the QNX display from either side">
+              <source src="img/clips/pinch.webm" type="video/webm"><source src="img/clips/pinch.mp4" type="video/mp4">
+            </video>
+            <svg class="contacts" viewBox="0 0 1280 768" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <figcaption>QNX display, recorded &middot; <code>gesture.py pinch 0.5 0.5 --from 0.38 --to 0.06 --steps 45 --interval 0.033</code></figcaption>
+        </figure>
+      </div>
+    </article>
+    <article class="step" data-gesture="rotate">
+      <div class="step-copy">
+        <span class="step-n">04</span>
+        <h3>Rotate</h3>
+        <p>Two fingers turn half a circle around the centre, each tracing its own arc.</p>
+        <ol class="path" aria-label="The path of a touch"><li>QEMU virtio-multitouch</li><li>libmtouch-virtio</li><li>mtouch</li><li>Screen</li><li>the app</li></ol>
+      </div>
+      <div class="stage">
+        <figure class="pad"><svg class="pad-svg" viewBox="0 0 600 520" aria-hidden="true"></svg><figcaption>The touch (drawn)</figcaption></figure>
+        <figure class="screen">
+          <div class="screen-box">
+            <video muted loop playsinline preload="metadata" poster="img/clips/rotate.jpg" aria-label="A red and a green arc together draw an ellipse around the centre">
+              <source src="img/clips/rotate.webm" type="video/webm"><source src="img/clips/rotate.mp4" type="video/mp4">
+            </video>
+            <svg class="contacts" viewBox="0 0 1280 768" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <figcaption>QNX display, recorded &middot; <code>gesture.py rotate 0.5 0.5 --degrees 180 --steps 70 --interval 0.033</code></figcaption>
+        </figure>
+      </div>
+    </article>
+    <article class="step" data-gesture="ten-fingers">
+      <div class="step-copy">
+        <span class="step-n">05</span>
+        <h3>Ten fingers at once</h3>
+        <p>All ten touch down in one frame. Every finger is tracked on its own and gets its own colour.</p>
+        <ol class="path" aria-label="The path of a touch"><li>QEMU virtio-multitouch</li><li>libmtouch-virtio</li><li>mtouch</li><li>Screen</li><li>the app</li></ol>
+      </div>
+      <div class="stage">
+        <figure class="pad"><svg class="pad-svg" viewBox="0 0 600 520" aria-hidden="true"></svg><figcaption>The touch (drawn)</figcaption></figure>
+        <figure class="screen">
+          <div class="screen-box">
+            <video muted loop playsinline preload="metadata" poster="img/clips/ten-fingers.jpg" aria-label="Ten dots, each a different colour, in a wave across the QNX display">
+              <source src="img/clips/ten-fingers.webm" type="video/webm"><source src="img/clips/ten-fingers.mp4" type="video/mp4">
+            </video>
+            <svg class="contacts" viewBox="0 0 1280 768" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <figcaption>QNX display, recorded &middot; <code>gesture.py fingers --count 10</code></figcaption>
+        </figure>
+      </div>
+    </article>
     </div>
+    <figure class="together"><img src="img/gif/composition.gif" alt="A circle, swipes, a pinch and a rotation build up one drawing" width="720" height="432" loading="lazy"><figcaption>Six gestures, one drawing</figcaption></figure>
   </div>
 </section>
 
@@ -185,6 +311,7 @@ host/gesture.py pinch                  <span class="c"># touch the screen from t
   </div>
 </footer>
 
+<script src="img/hands/hand.js"></script>
 <script>
 // The hero canvas works like the project's demo app: one colour per finger, round 12 px trails,
 // five fingers at once clear it. An opening pinch plays once so the canvas is never empty.
@@ -236,6 +363,119 @@ host/gesture.py pinch                  <span class="c"># touch the screen from t
     last = p;
     if (k < 1 && !touched) raf = requestAnimationFrame(step);
   })(t0);
+})();
+</script>
+<script>
+// "See it work": each step plays a real recording and moves a drawn hand from the video's own
+// clock. Times are seconds into each clip, measured from the frames where the trails start and
+// stop; screen positions come from gesture.py's own formulas (fractions of 1280 x 768).
+(() => {
+  if (!window.TactileHand) return;
+  const H = TactileHand, NS = 'http://www.w3.org/2000/svg', S = 300;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const open = { thumb: { c: 1, a: -0.95 }, index: { c: 0.9, a: -0.17 }, middle: { c: 0.9, a: -0.03 }, ring: { c: 0.9, a: 0.1 }, little: { c: 0.88, a: 0.24 } };
+  const tenOpen = Object.assign({}, open, { thumb: { c: 0.95, a: -0.5 } });
+  const curled = { middle: { c: 0.52 }, ring: { c: 0.48 }, little: { c: 0.46 } };
+  const all = ['thumb', 'index', 'middle', 'ring', 'little'];
+  const two = (names, t, o, extra) => {
+    const at = H.place(names, t, Object.assign({ side: 'R', s: S }, o));
+    const fingers = Object.assign({}, curled, extra);
+    names.forEach((n, i) => { fingers[n] = { to: t[i] }; });
+    return [{ side: 'R', touch: names, pose: Object.assign(at, { s: S, fingers }) }];
+  };
+  const G = {
+    'tap': { t0: 0.74, t1: 0.86, freeze: 0.8,
+      pad: () => [{ side: 'R', touch: all, pose: { x: 300, y: 478, rot: 0, s: S, fingers: open } }],
+      screen: () => [0.1, 0.3, 0.5, 0.7, 0.9].map((x) => [x, 0.5]) },
+    'swipe-2': { t0: 0.43, t1: 2.33, freeze: 2.33,
+      pad: (u) => { const x = 190 + 220 * u; return two(['index', 'middle'], [[x - 22, 150], [x + 22, 150]], { rot: -4, c: 0.9 }, { index: {}, thumb: { c: 0.78, a: -0.32 }, middle: {} }); },
+      screen: (u) => { const x = 0.15 + 0.7 * u; return [[x - 0.03, 0.25], [x + 0.03, 0.25]]; } },
+    'pinch': { t0: 0.64, t1: 2.33, freeze: 2.33,
+      // the wrist stays put (placed for the middle of the gesture); only thumb and index move
+      pad: (u) => { const at = (k) => { const h = 96 - 76 * k, c = Math.cos(-0.61), s = Math.sin(-0.61); return [[300 - h * c, 205 - h * s], [300 + h * c, 205 + h * s]]; };
+        const r = two(['thumb', 'index'], at(u), { rot: -14, a: { thumb: -0.3, index: -0.12 } }), mid = H.place(['thumb', 'index'], at(0.5), { side: 'R', s: S, rot: -14, a: { thumb: -0.3, index: -0.12 } });
+        Object.assign(r[0].pose, { x: mid.x, y: mid.y }); return r; },
+      screen: (u) => { const r = 0.38 - 0.32 * u; return [[0.5 - r, 0.5], [0.5 + r, 0.5]]; } },
+    'rotate': { t0: 0.64, t1: 3.25, freeze: 3.25,
+      // a hand turns about a third of a circle without regripping; the pad turns the same way, the screen the full half turn
+      pad: (u) => { const a = (-105 + 120 * u) * Math.PI / 180, c = Math.cos(a) * 80, s = Math.sin(a) * 80; return two(['thumb', 'index'], [[320 - c, 175 - s], [320 + c, 175 + s]], { rot: -42 + 38 * u, a: { thumb: -0.35, index: -0.1 } }); },
+      screen: (u) => { const a = Math.PI * u, c = 0.3 * Math.cos(a), s = 0.3 * Math.sin(a); return [[0.5 - c, 0.5 - s], [0.5 + c, 0.5 + s]]; } },
+    'ten-fingers': { t0: 0.64, t1: 1.0, freeze: 0.8,
+      pad: () => [
+        { side: 'L', touch: all, pose: { x: 158, y: 436, rot: 4, s: 235, fingers: tenOpen } },
+        { side: 'R', touch: all, pose: { x: 442, y: 436, rot: -4, s: 235, fingers: tenOpen } }],
+      screen: () => Array.from({ length: 10 }, (_, i) => [0.1 + 0.8 * i / 9, 0.5 + 0.1 * Math.sin(i)]) },
+  };
+  const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  const mk = (tag, a, p) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+
+  function glass(svg) {
+    const d = mk('defs', {}, svg), id = 'g' + Math.random().toString(36).slice(2, 8);
+    const lg = mk('linearGradient', { id: id + 'b', x1: 0, y1: 0, x2: 0.3, y2: 1 }, d);
+    mk('stop', { offset: 0, 'stop-color': '#1d252e' }, lg); mk('stop', { offset: 1, 'stop-color': '#121820' }, lg);
+    const fade = mk('linearGradient', { id: id + 'f', x1: 0, y1: 0, x2: 0, y2: 1 }, d);
+    mk('stop', { offset: 0.66, 'stop-color': '#fff' }, fade); mk('stop', { offset: 0.97, 'stop-color': '#fff', 'stop-opacity': 0 }, fade);
+    const mask = mk('mask', { id: id + 'm', maskUnits: 'userSpaceOnUse', x: -100, y: -100, width: 800, height: 720 }, d);
+    mk('rect', { x: -100, y: -100, width: 800, height: 620, fill: `url(#${id}f)` }, mask);
+    mk('rect', { x: 8, y: 8, width: 584, height: 344, rx: 26, fill: `url(#${id}b)`, stroke: '#2f3a46', 'stroke-width': 1.5 }, svg);
+    mk('path', { d: 'M40 8 L250 8 L90 352 L8 352 L8 40 Q8 8 40 8Z', fill: '#fff', opacity: 0.025 }, svg);
+    mk('rect', { x: 9.5, y: 9.5, width: 581, height: 341, rx: 25, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.06 }, svg);
+    const side = mk('linearGradient', { id: id + 's', x1: 0, y1: 0, x2: 1, y2: 0 }, d);
+    [[0, 0], [0.035, 1], [0.965, 1], [1, 0]].forEach(([o, a]) => mk('stop', { offset: o, 'stop-color': '#fff', 'stop-opacity': a }, side));
+    const mask2 = mk('mask', { id: id + 'n', maskUnits: 'userSpaceOnUse', x: -100, y: -100, width: 800, height: 720 }, d);
+    mk('rect', { x: 0, y: -100, width: 600, height: 720, fill: `url(#${id}s)` }, mask2);
+    const rip = mk('g', {}, svg), hands = mk('g', { mask: `url(#${id}n)` }, mk('g', { mask: `url(#${id}m)` }, svg)), top = mk('g', {}, svg);
+    return { rip, hands, top };
+  }
+  function rings(parent, n, scale) {
+    return Array.from({ length: n }, () => ({
+      ring: mk('circle', { r: 11 * scale, fill: '#4ea1ff', 'fill-opacity': 0.08, stroke: '#4ea1ff', 'stroke-width': 2.2 * scale, opacity: 0 }, parent),
+      wave: mk('circle', { r: 11 * scale, fill: 'none', stroke: '#4ea1ff', 'stroke-width': 2 * scale, opacity: 0 }, parent) }));
+  }
+  function show(rs, pts, down, age, scale) {
+    rs.forEach((r, i) => {
+      const p = pts[i];
+      if (!p) { r.ring.setAttribute('opacity', 0); r.wave.setAttribute('opacity', 0); return; }
+      r.ring.setAttribute('cx', p[0]); r.ring.setAttribute('cy', p[1]); r.ring.setAttribute('opacity', down ? 0.9 : 0);
+      const k = age / 0.7, on = age >= 0 && k < 1;
+      r.wave.setAttribute('cx', p[0]); r.wave.setAttribute('cy', p[1]);
+      r.wave.setAttribute('r', (11 + 34 * Math.sqrt(Math.max(0, k))) * scale);
+      r.wave.setAttribute('opacity', on ? (1 - k) * 0.9 : 0);
+    });
+  }
+
+  const steps = [...document.querySelectorAll('.step')].map((el) => {
+    const g = G[el.dataset.gesture], video = el.querySelector('video'), svg = el.querySelector('.pad-svg'), scr = el.querySelector('.contacts');
+    const layers = glass(svg), handDefs = g.pad(0);
+    const hands = handDefs.map((h) => H.create(layers.hands, { side: h.side }));
+    const nPad = handDefs.reduce((a, h) => a + h.touch.length, 0), nScr = g.screen(0).length;
+    const padRings = rings(layers.top, nPad, 1), scrRings = rings(scr, nScr, 1.6);
+    const firstPad = () => { const out = []; g.pad(0).forEach((h, i) => { const tips = H.solve(h.pose, h.side); h.touch.forEach((n) => out.push(tips[n].at)); }); return out; };
+    const startPad = firstPad();
+    function draw(t) {
+      const u = Math.max(0, Math.min(1, (t - g.t0) / (g.t1 - g.t0))), down = t >= g.t0 && t <= g.t1;
+      const lift = t < g.t0 ? ease((g.t0 - t) / 0.45) : t > g.t1 ? ease((t - g.t1) / 0.45) : 0;
+      const defs = g.pad(u), padPts = [];
+      defs.forEach((h, i) => { const tips = hands[i].set(Object.assign({}, h.pose, { lift })); h.touch.forEach((n) => padPts.push(tips[n])); });
+      const age = t - g.t0;
+      show(padRings, down ? padPts : startPad, down, age, 1);
+      show(scrRings, g.screen(u).map(([x, y]) => [x * 1280, y * 768]), down, age, 1.6);
+      el.classList.toggle('on', down || (age >= 0 && age < 0.6));
+    }
+    return { el, video, g, draw };
+  });
+
+  if (reduce) { steps.forEach((s) => s.draw(s.g.freeze)); return; }
+  steps.forEach((s) => s.draw(0));
+  const live = new Set();
+  let raf = 0;
+  const tick = () => { live.forEach((s) => s.draw(s.video.currentTime)); raf = live.size ? requestAnimationFrame(tick) : 0; };
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    const s = steps.find((x) => x.el === e.target);
+    if (e.isIntersecting) { live.add(s); s.video.play().catch(() => {}); if (!raf) raf = requestAnimationFrame(tick); }
+    else { live.delete(s); s.video.pause(); }
+  }), { rootMargin: '80px 0px' });
+  steps.forEach((s) => io.observe(s.el));
 })();
 </script>
 </body>
