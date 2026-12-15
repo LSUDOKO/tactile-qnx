@@ -41,7 +41,7 @@
 
 - [About](#about) — what it is, measured results on QNX 8.0
 - [Quickstart](#quickstart) — host checks in 2 minutes, QNX in ~15
-- [Demo](#demo) — narrated 93-second film, live gesture GIFs
+- [Demo](#demo) — narrated 2:34 film, live gesture GIFs
 - [How it works](#how-it-works) — the touch path, host to app
 - [Architecture gallery (rendered)](#architecture-gallery-rendered) — 6 rendered diagrams + live Mermaid
   - [1 System](#1--system-architecture--one-touch-host-to-app)
@@ -136,7 +136,7 @@ guided tutorial: [docs/codelab.md](docs/codelab.md).
 
 [![The demo film: a gesture typed on the host draws on the QNX display beside it](docs/img/gif/film-teaser.gif)](docs/video/tactile-demo.mp4)
 
-**[Watch the demo film (93 seconds, narrated)](docs/video/tactile-demo.mp4)**:
+**[Watch the demo film (2 min 34 s, narrated, with the author on camera and captions)](docs/video/tactile-demo.mp4)**:
 the problem, then the fix working: commands typed on the host on one side,
 the real QNX 8.0 display drawing each gesture on the other, the path of one
 touch through the stack, and the measured latency and crash recovery. The shot
@@ -1247,7 +1247,7 @@ docs/evidence/  qnx-build · qnx-probe · qnx-mtouch · qnx-verify-gestures · q
               lab/ (regression-lab runs: reports, JUnit, screenshots, diffs, app and guard logs)
 docs/img/     logo/banner (brand) · architecture.excalidraw + png · arch-*.{svg,png} (6 rendered diagrams)
               screens/ (freeze terminal shots) · gif/ (guest recordings)
-docs/video/   tactile-demo.mp4 (93 s narrated film) · poster.jpg     docs/film/ soundtrack generator + VO lines
+docs/video/   tactile-demo.mp4 (2:34 narrated film, captioned) · poster.jpg     docs/film/ soundtrack generator + VO lines
 site/         landing page (Cloudflare Workers, wrangler.jsonc)      .github/workflows/ci.yml
 Makefile      make / make test / make check-qnx / make e2e / make dist
 README.md     this file · PLAN.md build plan · CHANGELOG.md

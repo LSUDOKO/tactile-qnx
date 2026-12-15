@@ -1,6 +1,6 @@
 # Demo film: shot list (1:33)
 
-The submission video is a 93-second narrated film. The Devpost rules ask for a
+The submission video is a 2:34 narrated film (93 s of animated demo plus four face-cam segments, captioned). The Devpost rules ask for a
 public video under 3 minutes with no copyrighted music. The music and sounds
 are synthesised by [`docs/film/make_audio.py`](film/make_audio.py) from sine
 waves and noise. The narration is a synthetic voice generated on the build
