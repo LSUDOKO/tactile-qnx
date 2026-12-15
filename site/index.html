@@ -382,7 +382,7 @@ host/gesture.py pinch                  <span class="c"># touch the screen from t
     }
     last = down ? a : null;
     if (hand) {
-      const tg = p.map((o) => [o.x, o.y]), at = H.place(['thumb', 'index'], tg, { side: 'R', s: S, rot: -42 + 38 * q, a: { thumb: -0.35, index: -0.1 } }); // the wrist turns less than the fingers, so the arm stays off the headline
+      const tg = p.map((o) => [o.x, o.y]), at = H.place(['thumb', 'index'], tg, { side: 'R', s: S, rot: wide ? -42 + 38 * q : -58 + 26 * q, a: { thumb: -0.35, index: -0.1 } }); // the wrist turns less than the fingers, so the arm stays off the headline
       const lift = t < T_IN ? ease((T_IN - t) / 0.5) : ease((t - T_OUT) / 0.45);
       const fade = t < T_IN ? ease(t / 0.35) : 1 - ease((t - T_OUT - 0.2) / 0.5);
       hand.set(Object.assign(at, { s: S, lift, opacity: fade, fingers: { thumb: { to: tg[0] }, index: { to: tg[1] }, middle: { c: 0.52 }, ring: { c: 0.48 }, little: { c: 0.46 } } }));
