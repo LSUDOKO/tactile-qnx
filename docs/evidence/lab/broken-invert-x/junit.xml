@@ -1,0 +1,54 @@
+<testsuite name="tactile-lab" tests="8" failures="7" errors="0" time="83.6"><testcase classname="tactile-lab.guest0" name="circle-left" time="7.2"><failure message="screen: 276 of 296 ink cells differ from the golden (93.2%, limit 2%)">screen: 276 of 296 ink cells differ from the golden (93.2%, limit 2%)</failure><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 22, driver delivered 22
+ok   touches: expected 1 touches and releases, app saw 1 and 1
+ok   fingers: expected 1 down at once, app saw 1
+ok   positions: 0 of 1 touches more than 6 px off; worst 1.0 px
+FAIL screen: 276 of 296 ink cells differ from the golden (93.2%, limit 2%)
+ok   latency: mean 256.7 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="pinch-off-centre" time="6.1"><failure message="positions: 2 of 2 touches more than 6 px off; worst 384.0 px">positions: 2 of 2 touches more than 6 px off; worst 384.0 px
+screen: 68 of 96 ink cells differ from the golden (70.8%, limit 2%)</failure><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 22, driver delivered 22
+ok   touches: expected 2 touches and releases, app saw 2 and 2
+ok   fingers: expected 2 down at once, app saw 2
+FAIL positions: 2 of 2 touches more than 6 px off; worst 384.0 px
+FAIL screen: 68 of 96 ink cells differ from the golden (70.8%, limit 2%)
+ok   latency: mean 276.9 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="rotate-120" time="9.0"><failure message="positions: 2 of 2 touches more than 6 px off; worst 897.0 px">positions: 2 of 2 touches more than 6 px off; worst 897.0 px
+screen: 214 of 231 ink cells differ from the golden (92.6%, limit 2%)</failure><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 22, driver delivered 22
+ok   touches: expected 2 touches and releases, app saw 2 and 2
+ok   fingers: expected 2 down at once, app saw 2
+FAIL positions: 2 of 2 touches more than 6 px off; worst 897.0 px
+FAIL screen: 214 of 231 ink cells differ from the golden (92.6%, limit 2%)
+ok   latency: mean 269.8 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="swipe-3-diagonal" time="14.2"><failure message="positions: 3 of 3 touches more than 6 px off; worst 896.0 px">positions: 3 of 3 touches more than 6 px off; worst 896.0 px
+screen: 527 of 619 ink cells differ from the golden (85.1%, limit 2%)</failure><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 22, driver delivered 22
+ok   touches: expected 3 touches and releases, app saw 3 and 3
+ok   fingers: expected 3 down at once, app saw 3
+FAIL positions: 3 of 3 touches more than 6 px off; worst 896.0 px
+FAIL screen: 527 of 619 ink cells differ from the golden (85.1%, limit 2%)
+ok   latency: mean 373.7 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="swipe-up-home" time="7.1"><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 9, driver delivered 9
+ok   touches: expected 1 touches and releases, app saw 1 and 1
+ok   fingers: expected 1 down at once, app saw 1
+ok   positions: 0 of 1 touches more than 6 px off; worst 1.2 px
+ok   screen: 0 of 66 ink cells differ from the golden (0.0%, limit 2%)
+ok   latency: mean 428.8 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="tap" time="9.0"><failure message="positions: 1 of 1 touches more than 6 px off; worst 716.4 px">positions: 1 of 1 touches more than 6 px off; worst 716.4 px
+screen: 2 of 2 ink cells differ from the golden (100.0%, limit 2%)</failure><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 2, driver delivered 2
+ok   touches: expected 1 touches and releases, app saw 1 and 1
+ok   fingers: expected 1 down at once, app saw 1
+FAIL positions: 1 of 1 touches more than 6 px off; worst 716.4 px
+FAIL screen: 2 of 2 ink cells differ from the golden (100.0%, limit 2%)
+ok   latency: mean 428.5 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="ten-fingers" time="12.9"><failure message="positions: 10 of 10 touches more than 6 px off; worst 32.8 px">positions: 10 of 10 touches more than 6 px off; worst 32.8 px
+screen: 18 of 62 ink cells differ from the golden (29.0%, limit 2%)</failure><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 7, driver delivered 7
+ok   touches: expected 10 touches and releases, app saw 10 and 10
+ok   fingers: expected 10 down at once, app saw 10
+FAIL positions: 10 of 10 touches more than 6 px off; worst 32.8 px
+FAIL screen: 18 of 62 ink cells differ from the golden (29.0%, limit 2%)
+ok   latency: mean 2333.4 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="zoom-then-pan" time="12.9"><failure message="screen: 36 of 134 ink cells differ from the golden (26.9%, limit 2%)">screen: 36 of 134 ink cells differ from the golden (26.9%, limit 2%)</failure><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 11, driver delivered 11
+ok   touches: expected 2 touches and releases, app saw 2 and 2
+ok   fingers: expected 2 down at once, app saw 2
+ok   positions: 0 of 2 touches more than 6 px off; worst 1.0 px
+FAIL screen: 36 of 134 ink cells differ from the golden (26.9%, limit 2%)
+ok   latency: mean 714.4 us, budget 16667 us</system-out></testcase></testsuite>

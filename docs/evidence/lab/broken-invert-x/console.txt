@@ -1,0 +1,13 @@
+$ host/tactile_lab.py tests/lab/cases/*.json --attach QMP,2232,5932 --inject invert_x=1 --out docs/evidence/lab/broken-invert-x
+guest0: waiting for QNX (ssh :2232, VNC :5932)
+guest0: QNX up, driver ready with invert_x=1: QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+FAIL circle-left            guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen FAIL; latency ok
+FAIL pinch-off-centre       guest0  clean ok; frames ok; touches ok; fingers ok; positions FAIL; screen FAIL; latency ok
+FAIL rotate-120             guest0  clean ok; frames ok; touches ok; fingers ok; positions FAIL; screen FAIL; latency ok
+FAIL swipe-3-diagonal       guest0  clean ok; frames ok; touches ok; fingers ok; positions FAIL; screen FAIL; latency ok
+PASS swipe-up-home          guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen ok; latency ok
+FAIL tap                    guest0  clean ok; frames ok; touches ok; fingers ok; positions FAIL; screen FAIL; latency ok
+FAIL ten-fingers            guest0  clean ok; frames ok; touches ok; fingers ok; positions FAIL; screen FAIL; latency ok
+FAIL zoom-then-pan          guest0  clean ok; frames ok; touches ok; fingers ok; positions ok; screen FAIL; latency ok
+tactile-lab: FAIL: 1/8 cases; report in docs/evidence/lab/broken-invert-x/report.md and junit.xml
+exit code: 1

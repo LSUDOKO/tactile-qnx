@@ -1,0 +1,50 @@
+<testsuite name="tactile-lab" tests="8" failures="6" errors="0" time="122.0"><testcase classname="tactile-lab.guest0" name="circle-left" time="14.7"><failure message="frames: sent 22, driver delivered 11">frames: sent 22, driver delivered 11</failure><system-out>ok   clean: the canvas was blank before the gesture
+FAIL frames: sent 22, driver delivered 11
+ok   touches: expected 1 touches and releases, app saw 1 and 1
+ok   fingers: expected 1 down at once, app saw 1
+ok   positions: 0 of 1 touches more than 6 px off; worst 0.0 px
+ok   screen: 0 of 190 ink cells differ from the golden (0.0%, limit 2%)
+ok   latency: mean 362.2 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="pinch-off-centre" time="13.2"><failure message="frames: sent 22, driver delivered 15">frames: sent 22, driver delivered 15</failure><system-out>ok   clean: the canvas was blank before the gesture
+FAIL frames: sent 22, driver delivered 15
+ok   touches: expected 2 touches and releases, app saw 2 and 2
+ok   fingers: expected 2 down at once, app saw 2
+ok   positions: 0 of 2 touches more than 6 px off; worst 1.3 px
+ok   screen: 0 of 60 ink cells differ from the golden (0.0%, limit 2%)
+ok   latency: mean 583.3 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="rotate-120" time="11.8"><failure message="frames: sent 22, driver delivered 12">frames: sent 22, driver delivered 12</failure><system-out>ok   clean: the canvas was blank before the gesture
+FAIL frames: sent 22, driver delivered 12
+ok   touches: expected 2 touches and releases, app saw 2 and 2
+ok   fingers: expected 2 down at once, app saw 2
+ok   positions: 0 of 2 touches more than 6 px off; worst 1.0 px
+ok   screen: 0 of 122 ink cells differ from the golden (0.0%, limit 2%)
+ok   latency: mean 435.9 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="swipe-3-diagonal" time="15.7"><failure message="frames: sent 22, driver delivered 16">frames: sent 22, driver delivered 16</failure><system-out>ok   clean: the canvas was blank before the gesture
+FAIL frames: sent 22, driver delivered 16
+ok   touches: expected 3 touches and releases, app saw 3 and 3
+ok   fingers: expected 3 down at once, app saw 3
+ok   positions: 0 of 3 touches more than 6 px off; worst 1.2 px
+ok   screen: 0 of 328 ink cells differ from the golden (0.0%, limit 2%)
+ok   latency: mean 428.0 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="swipe-up-home" time="12.2"><failure message="frames: sent 9, driver delivered 5">frames: sent 9, driver delivered 5</failure><system-out>ok   clean: the canvas was blank before the gesture
+FAIL frames: sent 9, driver delivered 5
+ok   touches: expected 1 touches and releases, app saw 1 and 1
+ok   fingers: expected 1 down at once, app saw 1
+ok   positions: 0 of 1 touches more than 6 px off; worst 0.6 px
+ok   screen: 0 of 66 ink cells differ from the golden (0.0%, limit 2%)
+ok   latency: mean 362.7 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="tap" time="11.2"><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 2, driver delivered 2
+ok   touches: expected 1 touches and releases, app saw 1 and 1
+ok   fingers: expected 1 down at once, app saw 1
+ok   positions: 0 of 1 touches more than 6 px off; worst 0.7 px
+ok   screen: 0 of 1 ink cells differ from the golden (0.0%, limit 2%)
+ok   latency: mean 154.2 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="ten-fingers" time="14.9"><system-out>ok   clean: the canvas was blank before the gesture
+ok   frames: sent 7, driver delivered 7
+ok   touches: expected 10 touches and releases, app saw 10 and 10
+ok   fingers: expected 10 down at once, app saw 10
+ok   positions: 0 of 10 touches more than 6 px off; worst 1.2 px
+ok   screen: 0 of 35 ink cells differ from the golden (0.0%, limit 2%)
+ok   latency: mean 2789.1 us, budget 16667 us</system-out></testcase><testcase classname="tactile-lab.guest0" name="zoom-then-pan" time="17.5"><failure message="frames: sent 11, driver delivered 6">frames: sent 11, driver delivered 6
+screen: 10 of 106 ink cells differ from the golden (9.4%, limit 2%)</failure><system-out>ok   clean: the canvas was blank before the gesture
+FAIL frames: sent 11, driver delivered 6
+ok   touches: expected 2 touches and releases, app saw 2 and 2
+ok   fingers: expected 2 down at once, app saw 2
+ok   positions: 0 of 2 touches more than 6 px off; worst 1.0 px
+FAIL screen: 10 of 106 ink cells differ from the golden (9.4%, limit 2%)
+ok   latency: mean 1858.7 us, budget 16667 us</system-out></testcase></testsuite>
