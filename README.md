@@ -25,7 +25,7 @@
   <a href="https://tactile-qnx.adoranto737.workers.dev">Website</a> ·
   <a href="#demo">Demo</a> ·
   <a href="#quickstart">Quickstart</a> ·
-  <a href="#architecture-gallery-rendered">Architecture</a> ·
+  <a href="#architecture-mermaid">Architecture</a> ·
   <a href="#qnx-in-depth--exactly-how-qnx-is-used-and-why">QNX in depth</a> ·
   <a href="#features">Features</a> ·
   <a href="#judging-criteria-at-a-glance">Judging</a> ·
@@ -41,15 +41,15 @@
 
 - [About](#about) — what it is, measured results on QNX 8.0
 - [Quickstart](#quickstart) — host checks in 2 minutes, QNX in ~15
-- [Demo](#demo) — narrated 2:34 film, live gesture GIFs
+- [Demo](#demo) — narrated 2:34 film like right here: finger gestures left, QNX display right
 - [How it works](#how-it-works) — the touch path, host to app
-- [Architecture gallery (rendered)](#architecture-gallery-rendered) — 6 rendered diagrams + live Mermaid
-  - [1 System](#1--system-architecture--one-touch-host-to-app)
-  - [2 Driver internals](#2--inside-the-driver--libmtouch-virtioso)
-  - [3 Touch sequence](#3--sequence--anatomy-of-a-single-touch-frame)
-  - [4 Virtio transport + virtqueue](#4--virtio-transport--split-virtqueue-memory)
-  - [5 Crash recovery](#5--crash-isolation--recovery--the-microkernel-proof)
-  - [6 Testing & proof pipeline](#6--testing--proof-pipeline--how-every-claim-is-checked)
+- [Architecture (Mermaid)](#architecture-mermaid) — 6 live diagrams GitHub renders and anyone can edit
+  - [1 System](#1--system)
+  - [2 Inside the driver](#2--inside-the-driver)
+  - [3 Touch sequence](#3--touch-sequence)
+  - [4 Virtio transport and virtqueue](#4--virtio-transport-and-virtqueue)
+  - [5 Crash recovery](#5--crash-recovery)
+  - [6 Testing and proof pipeline](#6--testing-and-proof-pipeline)
 - [See it work, step by step](#see-it-work-step-by-step) — real screenshots, GIFs, logs
 - [Why](#why) — the gap this closes, and what goes beyond a driver
 - [Touch HMI regression lab](#touch-hmi-regression-lab) — a CI gate for touch UIs, and the broken drivers it caught on QNX 8.0
@@ -92,6 +92,14 @@ Software category.
 | Driver latency (interrupt pulse to `mtouch` hand-off) | mean 67 µs, 99% under 256 µs |
 | Same, with both CPUs busy at a lower priority | mean 74 µs, 99% under 256 µs, worst frame 1.1 ms |
 | Driver crash (injected) | touch back in 7 to 12 ms after each of 10 crashes; Screen and the app kept running |
+
+**Really built and run on QNX 8.0** — with a real licence, not a claim. Tactile was
+built with `qcc` from QNX SDP 8.0 under the free non-commercial licence from
+[myQNX](https://www.qnx.com/products/everywhere/) and run in a QEMU guest (serial
+number and account email blurred; full-size proof in
+[step 11 below](#qnx-licence)):
+
+![myQNX licence manager: QNX SDP 8.0 developer licence, deployed — the licence Tactile was built and run under](docs/img/screens/qnx-licence.png)
 
 ### At a glance
 
@@ -145,6 +153,13 @@ list, what is recorded and what is drawn, and the photo credits are in
 [docs/film/make_audio.py](docs/film/make_audio.py), so the film contains no
 third-party music.
 
+![From the film: left, a gesture is typed on the host; right, a finger draws it on the real QNX 8.0 display](docs/img/gif/film-split-gestures.gif)
+
+*From the film — the whole idea in one shot. **Left:** a finger gesture is typed as a
+host command (`host/gesture.py circle --steps 70`). **Right:** the same gesture, drawn
+by a finger on the real QNX 8.0 Screen display in the guest. Nothing is simulated: the
+touch travels QMP → QEMU's virtio device → Tactile → `mtouch` → Screen.*
+
 ![fingerpaint on QNX 8.0, drawn by scripted multi-finger gestures](docs/img/gif/composition.gif)
 
 *QNX 8.0 in QEMU, recorded from the guest's display: a Screen app drawing a
@@ -160,65 +175,18 @@ virtio device, the Tactile driver, `mtouch` and Screen.*
 [docs/img/architecture.excalidraw](docs/img/architecture.excalidraw): open it at
 [excalidraw.com](https://excalidraw.com) with File, Open.*
 
-## Architecture gallery (rendered)
+## Architecture (Mermaid)
 
-Six rendered diagrams (PNG + SVG source in `docs/img/arch-*.{png,svg}`, brand palette from
-[docs/brand.md](docs/brand.md)), then the same system as live Mermaid that GitHub renders
-and anyone can edit. Start with #1; each later diagram zooms into one box of the previous.
+The Excalidraw drawing above is the hand-drawn original. Everything below is **live
+Mermaid** — GitHub renders it, and anyone can copy a block into a Mermaid viewer to edit
+it. There are deliberately no static architecture PNGs: the diagrams you are reading are
+the source. Start with #1; each later diagram zooms into one box of the previous.
 
-### 1 · System architecture — one touch, host to app
-
-![System architecture: host tools and AI agent → QEMU virtio device → QNX guest (mtouch + Tactile driver, Screen, guard) → app](docs/img/arch-system.png)
+### 1 · System
 
 *What to look for:* no simulator anywhere — the touch crosses QMP → QEMU's real
 `virtio-multitouch` device → DMA virtqueue → QNX pulse → Touch DDK → Screen. The MCP
 agent and `gesture.py` enter at the same QMP door a finger would.
-
-### 2 · Inside the driver — `libmtouch-virtio.so`
-
-![Driver internals: transports, split virtqueue, evdev parser, receive thread, Touch DDK glue, rate limit and recovery, stats resource manager, logging, fault injection](docs/img/arch-driver-internals.png)
-
-*What to look for:* file names on every box. Transports (`virtio_pci.c`/`virtio_mmio.c`)
-hide behind one `vpci_*` API; `virtq.c` and `vinput.c` are portable C with no QNX headers,
-which is exactly why they are unit-testable on the host. The receive thread, stats
-resource manager and Touch DDK glue are the QNX-specific parts.
-
-### 3 · Sequence — anatomy of a single touch frame
-
-![Sequence of one touch frame from host encoding through QEMU, kernel pulse, driver drain, mtouch, Screen scaling to the app, with the latency timing point](docs/img/arch-touch-sequence.png)
-
-*What to look for:* `t0 = ClockCycles()` at pulse receipt — latency is measured to the
-return of `mtouch_driver_process_packet()`, not guessed. Below: the failure branches
-(poll fallback, move coalescing, device-reset recovery) on the same timeline.
-
-### 4 · Virtio transport + split virtqueue memory
-
-![Virtio transport handshake (reset → acknowledge → driver → VERSION_1 → FEATURES_OK → queue 0 → DRIVER_OK) and the DMA memory layout desc | avail | used | buffers](docs/img/arch-virtio-transport.png)
-
-*What to look for:* PCI and MMIO negotiate the identical state machine — the bus differs,
-the protocol doesn't. One contiguous DMA allocation holds the whole ring; buffers are
-device-write-only, so a full queue is flow control, never an overwrite.
-
-### 5 · Crash isolation & recovery — the microkernel proof
-
-![Crash recovery: fault injection kills only the mtouch process, Screen and the app keep running, tactile-guard restarts mtouch and touch returns in 7–12 ms; separate lane for in-place device-reset recovery](docs/img/arch-recovery.png)
-
-*What to look for:* process boundaries are the safety mechanism. `fault=300` crashes the
-driver mid-stroke in the demo film while the app keeps drawing — that is QNX process
-isolation doing work a monolithic kernel cannot.
-
-### 6 · Testing & proof pipeline — how every claim is checked
-
-![Testing pipeline: host unit tests, QNX type-check, QEMU self-tests, two-pass end-to-end against QEMU's real device, and on-QNX-8.0 evidence logs, wired into CI](docs/img/arch-testing-ci.png)
-
-*What to look for:* each tier proves a different thing and no tier fakes another —
-host tests prove logic, QEMU proves the device protocol, QNX 8.0 proves the claim.
-CI (`.github/workflows/ci.yml`) runs the first four tiers on every push.
-
-### The same architecture as live Mermaid (editable)
-
-GitHub renders these blocks; copy them into any Mermaid viewer to edit. They are kept
-deliberately identical in meaning to the rendered PNGs above.
 
 ```mermaid
 flowchart LR
@@ -247,6 +215,43 @@ flowchart LR
     MT -.-> LOG
 ```
 
+### 2 · Inside the driver
+
+`libmtouch-virtio.so`, one process inside `mtouch`. File names on every box: transports
+(`virtio_pci.c`/`virtio_mmio.c`) hide behind one `vpci_*` API; `virtq.c` and `vinput.c`
+are portable C with no QNX headers, which is exactly why they are unit-testable on the
+host. The receive thread, stats resource manager and Touch DDK glue are the QNX parts.
+
+```mermaid
+flowchart TD
+    subgraph XPORT["Transports — src/virtio_pci.c · src/virtio_mmio.c"]
+        PCI["virtio-pci modern<br/>libpci cap walk · BAR mmap · INTx"]
+        MMIO["virtio-mmio v2<br/>fixed regs · INT_ACK write"]
+    end
+    VQ["Split virtqueue — src/virtq.c<br/>DMA desc · avail · used · buffers<br/>device-writes-only, 64 buffers"]
+    PA["Protocol B parser — src/vinput.c<br/>SLOT · TRACKING_ID · X/Y · SYN_REPORT<br/>up to 16 slots, dirty-frame gate"]
+    RX["Receive thread tactile-rx — prio 21 FIFO<br/>InterruptAttachEvent → pulse<br/>20 ms safety poll · ClockCycles timing"]
+    GLUE["Touch DDK glue — src/mtouch_virtio.c<br/>attach with capabilities<br/>1 process_packet per frame<br/>optional pressure/size/orientation/seq/rate"]
+    RL["Rate limit + recovery<br/>moves merged, touch/release never delayed<br/>DEVICE_NEEDS_RESET → release-all → re-init"]
+    ST["Stats resmgr — src/stats.c<br/>/dev/tactile/stats · p50/p99 histogram"]
+    LG["Log + trace — src/log.c<br/>slogger2 with stderr fallback<br/>trace=1 → one USER event per packet"]
+    FI["Fault injection — fault=N<br/>SIGSEGV after N frames<br/>guard restarts mtouch, timed"]
+    PCI --> VQ
+    MMIO --> VQ
+    VQ --> PA --> GLUE
+    RX --> PA
+    GLUE --> RL
+    GLUE -.-> ST
+    GLUE -.-> LG
+    GLUE -.-> FI
+```
+
+### 3 · Touch sequence
+
+*What to look for:* `t0 = ClockCycles()` at pulse receipt — latency is measured to the
+return of `mtouch_driver_process_packet()`, not guessed. The failure branches (poll
+fallback, move coalescing, device-reset recovery) ride the same timeline.
+
 ```mermaid
 sequenceDiagram
     actor H as Host gesture / AI agent
@@ -274,6 +279,30 @@ sequenceDiagram
     end
 ```
 
+### 4 · Virtio transport and virtqueue
+
+*What to look for:* PCI and MMIO negotiate the identical state machine — the bus differs,
+the protocol doesn't. One contiguous DMA allocation holds the whole ring; buffers are
+device-write-only, so a full queue is flow control, never an overwrite.
+
+```mermaid
+flowchart LR
+    subgraph HS["Virtio 1.2 handshake — both transports"]
+        R[RESET] --> A[ACKNOWLEDGE] --> DR[DRIVER] --> V1{VERSION_1?} --> FO[FEATURES_OK] --> Q0[QUEUE 0 setup] --> DO[DRIVER_OK]
+    end
+    subgraph MEM["One DMA allocation — mmap MAP_PHYS|MAP_ANON + mem_offset64"]
+        D1[desc table] --- A1[avail ring] --- U1[used ring] --- B1[64 buffers<br/>8-byte evdev events, WRITE-only]
+    end
+    HS -->|queue phys addresses| MEM
+    MEM -->|device fills buffer, bumps used.idx, INTx| HS
+```
+
+### 5 · Crash recovery
+
+*What to look for:* process boundaries are the safety mechanism. `fault=300` crashes the
+driver mid-stroke in the demo film while the app keeps drawing — that is QNX process
+isolation doing work a monolithic kernel cannot.
+
 ```mermaid
 flowchart TD
     F[Frame arrives<br/>pulse or 20 ms poll] --> D[drain virtqueue]
@@ -289,6 +318,21 @@ flowchart TD
     TICK[Timer tick] --> NR{DEVICE_NEEDS_RESET?}
     NR -->|yes| REC[release-all → vpci_reinit → carry on]
     NR -->|no| D
+```
+
+### 6 · Testing and proof pipeline
+
+*What to look for:* each tier proves a different thing and no tier fakes another —
+host tests prove logic, QEMU proves the device protocol, QNX 8.0 proves the claim.
+CI (`.github/workflows/ci.yml`) runs the first four tiers on every push.
+
+```mermaid
+flowchart LR
+    T1["Host unit tests<br/>make test — ASan/UBSan<br/>parser · virtqueue 200k · driver glue · guard · gestures · MCP"] --> T2["QNX type-check<br/>make check-qnx<br/>10 QNX sources vs header shim"]
+    T2 --> T3["QEMU self-tests<br/>gesture.py --self-test<br/>tactile_mcp.py --self-test"]
+    T3 --> T4["End-to-end vs real device<br/>make e2e — PCI pass + MMIO pass<br/>6/6 gestures, frames counted"]
+    T4 --> T5["On QNX 8.0 — docs/evidence/<br/>97/97 frames · 67→74 µs latency<br/>7–12 ms crash recovery · lab 9/9"]
+    T5 --> T6["Regression lab gate<br/>host/tactile_lab.py<br/>JUnit report, exit 1 on failure"]
 ```
 
 One touch, from the host to the app:
@@ -316,11 +360,16 @@ if the driver process dies and logs how long touch was away.
 
 ## See it work, step by step
 
+Follow the film's layout: **host/fingers on the left, the QNX 8.0 display on the right.**
 Every picture below is real output from this repository on QNX 8.0 in QEMU.
 Terminal pictures are rendered from the saved command output with
 [`freeze`](https://github.com/charmbracelet/freeze); animations are recordings
 of the guest's display (`host/vncrec.py`) and of the host terminal
 ([`vhs`](https://github.com/charmbracelet/vhs)).
+
+| **Before Tactile — the finger that does nothing** | **What you are about to watch** |
+|---|---|
+| ![Before Tactile: a finger touches a QNX guest display and only a mouse pointer responds — no pinch, no rotate, no second finger](docs/img/gif/film-problem-hand.gif) | A QNX guest in QEMU has **no driver for virtio touch**: you get one mouse pointer. No pinch. No rotate. No second finger. Steps 1–10 below are the fix, in order: build → boot → driver loads → fingers land → stats → gesture check → latency → crash recovery → AI agent → host tests. The [QNX licence](#qnx-licence) that makes the build possible closes the section. |
 
 ### 1. Build with QNX SDP 8.0
 
@@ -357,7 +406,15 @@ starts. Its receive thread runs at priority 21.
 
 ![processes, the driver's ready line in slog2, the mtouch threads](docs/img/screens/03-driver-ready.png)
 
-### 4. Touch the screen from the host
+### 4. Touch the screen from the host — fingers left, QNX display right
+
+This is the film's split screen, step by step. On the **left** a finger gesture is
+typed on the host; on the **right** the very same gesture lands on the real QNX 8.0
+display (`fingerpaint`, a Screen app, one colour per finger):
+
+| **Left — host: the finger gesture, typed** | **Right — QNX 8.0 guest: Screen drawing it live** |
+|---|---|
+| ![From the film: host/gesture.py commands typed on the left, the QNX display drawing each gesture on the right](docs/img/gif/film-split-gestures.gif) | ![fingerpaint on QNX 8.0 drawing a circle, swipe, pinch and rotation from the host gestures](docs/img/gif/composition.gif) |
 
 ```sh
 host/gesture.py fingers --count 10
@@ -366,7 +423,11 @@ host/gesture.py rotate
 host/gesture.py swipe 0.08 0.5 --x2 0.92 --y2 0.5 --fingers 4
 ```
 
-`fingerpaint`, a Screen app, draws one colour per finger:
+![From the film: two hands, ten coloured fingers at once on the QNX display](docs/img/gif/film-ten-fingers.gif)
+
+*Ten fingers at once, each with its own colour — from the film's hand overlay; the
+recording underneath is the real QNX display. The same gestures as plain guest-display
+recordings (no overlay), one per pinch of the host command above:*
 
 | Ten fingers, then a pinch | Pinch |
 |---|---|
@@ -759,7 +820,7 @@ Every row is runnable or readable in minutes. *Pass signal* is what success look
 | Potential impact | with a guest up: `host/tactile_lab.py tests/lab/cases/*.json --attach SOCK,SSHPORT,VNCPORT --inject invert_x=1` | exit 1, positions and screen FAIL, diff PNGs like [this](docs/evidence/lab/broken-invert-x/swipe-3-diagonal-diff.png) |
 | Innovation & AI | `host/tactile_mcp.py --unit`, then the MCP GIF below | agent screenshots → touches through the real driver path; bad input rejected safely |
 | Innovation & AI | read [mcp-session.txt](docs/evidence/lab/mcp-to-lab/mcp-session.txt) and [lab-replay.txt](docs/evidence/lab/mcp-to-lab/lab-replay.txt) | `save_test` wrote the session as a case; the lab passed it, then failed it with `swap_xy=1` |
-| Completeness | `ls docs/evidence/ docs/evidence/lab/ docs/img/arch-*.png` | 8 evidence logs, 5 lab runs with reports, 6 rendered architectures, step-by-step screenshots/GIFs |
+| Completeness | `ls docs/evidence/ docs/evidence/lab/` + licence screenshot above | 8 evidence logs, 5 lab runs with reports, 6 live Mermaid architectures, step-by-step screenshots/GIFs, real QNX SDP 8.0 licence |
 
 ## QNX in depth — exactly how QNX is used, and why
 
@@ -1245,7 +1306,7 @@ docs/         codelab.md · reference.md · devpost.md · brand.md · video-scri
 docs/evidence/  qnx-build · qnx-probe · qnx-mtouch · qnx-verify-gestures · qnx-latency · qnx-recovery
               qnx-fingerpaint-batch · e2e-linux-guest (.txt logs)
               lab/ (regression-lab runs: reports, JUnit, screenshots, diffs, app and guard logs)
-docs/img/     logo/banner (brand) · architecture.excalidraw + png · arch-*.{svg,png} (6 rendered diagrams)
+docs/img/     logo/banner (brand) · architecture.excalidraw + png · gif/ (film-split-gestures, film-ten-fingers, film-problem-hand cut from the film + guest recordings)
               screens/ (freeze terminal shots) · gif/ (guest recordings)
 docs/video/   tactile-demo.mp4 (2:34 narrated film, captioned) · poster.jpg     docs/film/ soundtrack generator + VO lines
 site/         landing page (Cloudflare Workers, wrangler.jsonc)      .github/workflows/ci.yml

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+README restructure for the final submission. No code changes.
+
+- Removed the six static architecture PNG/SVG diagrams added in 0.7.0; the architecture
+  section is now six live Mermaid diagrams GitHub renders (system, driver internals,
+  touch sequence, virtio transport + virtqueue, crash recovery, testing pipeline).
+  The hand-drawn Excalidraw architecture stays.
+- Step-by-step now mirrors the film: host/finger gestures on the left, the QNX 8.0
+  display on the right, with three GIFs cut from the final film
+  (`film-problem-hand.gif`, `film-split-gestures.gif`, `film-ten-fingers.gif`).
+- The myQNX licence screenshot is also shown up front, with the measured results.
+
 ## 0.8.0
 
 Touch HMI regression lab.
