@@ -43,7 +43,8 @@ import vncshot  # noqa: E402
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_FRAMES = 2000       # about 30 s of touch at 60 frames a second
-CASES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests", "lab", "cases")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CASES = os.path.join(REPO, "tests", "lab", "cases")
 
 XY = {"type": "number", "minimum": 0, "maximum": 1}
 
@@ -221,6 +222,8 @@ class Server:
             json.dump(doc, f)
             f.write("\n")
         n, self.session = len(self.session), []
+        if path.startswith(REPO + os.sep):
+            path = os.path.relpath(path, REPO)          # the repo's own cases dir: say it short
         return [{"type": "text", "text": f"saved {n} frames as {path}. Replay and check it with: "
                  f"host/tactile_lab.py {path} --attach QMP,SSHPORT,VNCPORT (add --update-golden once "
                  f"to record its reference screenshot)"}]
